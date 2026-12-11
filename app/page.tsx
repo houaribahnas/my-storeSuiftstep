@@ -5286,17 +5286,27 @@ const filteredOrdersByRange = useMemo(() => {
                             <label className="st-opt">
                               رفع صورة عالية الدقة
                               <input
-                                type="file"
-                                accept="image/*"
-                                onChange={(e) =>
-                                  handleHighResImageFile(e, (url) =>
-                                    setNewImagesText((p) =>
-                                      p ? `${p}\n${url}` : url
-                                    )
-                                  )
-                                }
-                                style={{ display: "none" }}
-                              />
+  type="file"
+  accept="image/*"
+  multiple
+  onChange={(e) => {
+    const files = Array.from(e.target.files || []);
+    files.forEach((file) => {
+      const singleFileEvent = {
+        ...e,
+        target: { ...e.target, files: [file] as unknown as FileList },
+        currentTarget: { ...e.currentTarget, files: [file] as unknown as FileList },
+      } as React.ChangeEvent<HTMLInputElement>;
+
+      handleHighResImageFile(singleFileEvent, (url) => {
+        setNewImagesText((p) => (p ? `${p}\n${url}` : url));
+      });
+    });
+    e.target.value = "";
+  }}
+  style={{ display: "none" }}
+/>
+
                             </label>
                           </div>
                           <textarea
