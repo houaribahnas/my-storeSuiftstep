@@ -28,6 +28,13 @@ import {
   WilayaEntry,
 } from "./store-data";
 
+declare global {
+  interface Window {
+    fbq?: (...args: unknown[]) => void;
+    _fbq?: (...args: unknown[]) => void;
+  }
+}
+
 interface FeedbackCard {
   id: number;
   type: "success" | "error";
@@ -512,6 +519,94 @@ export default function StorePage() {
     adminPin: "",
   };
 
+  // تهيئة بكسل فيسبوك وإرسال PageView عند توفر Pixel ID
+  useEffect(() => {
+    const pixelId = (marketing.facebookPixelId || "").trim();
+    if (!pixelId || typeof window === "undefined") return;
+
+    if (!window.fbq) {
+      const n = function (...args: unknown[]) {
+        if (n.callMethod) {
+          n.callMethod(...args);
+        } else {
+          n.queue.push(args);
+        }
+      } as unknown as ((...args: unknown[]) => void) & {
+        callMethod?: (...args: unknown[]) => void;
+        queue: unknown[][];
+        loaded: boolean;
+        version: string;
+        push: (...args: unknown[]) => void;
+      };
+      n.queue = [];
+      n.loaded = true;
+      n.version = "2.0";
+      n.push = function (...args: unknown[]) {
+        n.queue.push(args);
+      };
+      window.fbq = n;
+      window._fbq = n;
+
+      const script = document.createElement("script");
+      script.async = true;
+      script.src = "https://connect.facebook.net/en_US/fbevents.js";
+      document.head.appendChild(script);
+    }
+
+    try {
+      window.fbq("init", pixelId);
+      window.fbq("track", "PageView");
+    } catch {
+      // تجاهل أخطاء البكسل في المتصفح
+    }
+  }, [marketing.facebookPixelId]);
+
+  const trackMetaPurchase = (ord: Order) => {
+    const pixelId = (marketing.facebookPixelId || "").trim();
+    const accessToken = (marketing.metaAdsToken || "").trim();
+    const eventId = `pur-${ord.id}`;
+    const eventSourceUrl =
+      typeof window !== "undefined" ? window.location.href : undefined;
+
+    if (typeof window !== "undefined" && window.fbq && pixelId) {
+      try {
+        window.fbq(
+          "track",
+          "Purchase",
+          {
+            value: Number(ord.total) || 0,
+            currency: currency === "د.ج" ? "DZD" : currency,
+            content_name: ord.items.map((i) => i.name).join(", "),
+            num_items: ord.items.reduce((s, i) => s + (Number(i.qty) || 1), 0),
+          },
+          { eventID: eventId }
+        );
+      } catch {
+        // تجاهل
+      }
+    }
+
+    if (pixelId && accessToken) {
+      fetch("/api/meta-capi", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pixelId,
+          accessToken,
+          eventName: "Purchase",
+          eventId,
+          eventSourceUrl,
+          value: Number(ord.total) || 0,
+          currency: currency === "د.ج" ? "DZD" : currency,
+          phone: ord.customer.phone,
+          contentName: ord.items.map((i) => i.name).join(", "),
+        }),
+      }).catch(() => {
+        // تجاهل فشل الشبكة الخلفية حتى لا يعطل إتمام الطلب
+      });
+    }
+  };
+
   const couriersList: CourierCompany[] = useMemo(() => {
     if (Array.isArray(store.couriers) && store.couriers.length > 0) {
       return store.couriers;
@@ -838,6 +933,8 @@ export default function StorePage() {
       },
       `تم تسجيل الطلب ${created.id}.`
     );
+
+    trackMetaPurchase(created);
 
     if (marketing.orderSoundEnabled !== false) {
       playOrderAlertSound();
