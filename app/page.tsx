@@ -5314,123 +5314,148 @@ const filteredOrdersByRange = useMemo(() => {
                         </div>
 
                         <div>
-                          <div
-                            style={{
-                              display: "flex",
-                              justifyContent: "space-between",
-                              marginBottom: 6,
-                            }}
-                          >
-                            <span style={{ fontSize: 12, fontWeight: 700 }}>
-                              صور المنتج بجودة عالية (رابط أو أكثر أو رفع صورة):
-                            </span>
-                            <label className="st-opt">
-                              رفع صورة عالية الدقة
-                              <input
-  type="file"
-  accept="image/*"
-  multiple
-  onChange={(e) => {
-    const files = Array.from(e.target.files || []);
-    files.forEach((file) => {
-      const singleFileEvent = {
-        ...e,
-        target: { ...e.target, files: [file] as unknown as FileList },
-        currentTarget: { ...e.currentTarget, files: [file] as unknown as FileList },
-      } as React.ChangeEvent<HTMLInputElement>;
+  <div
+    style={{
+      display: "flex",
+      justifyContent: "space-between",
+      alignItems: "center",
+      marginBottom: 6,
+    }}
+  >
+    <span style={{ fontSize: 12, fontWeight: 700 }}>
+      صور المنتج:
+    </span>
+    <label className="st-opt">
+      رفع صورة عالية الدقة
+      <input
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          files.forEach((file) => {
+            const singleFileEvent = {
+              ...e,
+              target: { ...e.target, files: [file] as unknown as FileList },
+              currentTarget: {
+                ...e.currentTarget,
+                files: [file] as unknown as FileList,
+              },
+            } as React.ChangeEvent<HTMLInputElement>;
 
-      handleHighResImageFile(singleFileEvent, (url) => {
-        setNewImagesText((p) => (p ? `${p}\n${url}` : url));
-      });
-    });
-    e.target.value = "";
-  }}
-  style={{ display: "none" }}
-/>
+            handleHighResImageFile(singleFileEvent, async (rawUrl) => {
+              const finalUrl = rawUrl.startsWith("data:image/")
+                ? await compressDataUrl(rawUrl)
+                : rawUrl;
 
-                            </label>
-                          </div>
-                          <textarea
-                            value={newImagesText}
-                            onChange={(e) => setNewImagesText(e.target.value)}
-                            rows={2}
-                            dir="ltr"
-                            placeholder="https://..."
-                            className="st-field"
-                          />
-                          {(() => {
-  const imageItems = newImagesText
-    .split("\n")
-    .map((item) => item.trim())
-    .filter(Boolean);
+              setNewImagesText((prev) => {
+                const current = prev
+                  ? prev
+                      .split("\n")
+                      .map((s) => s.trim())
+                      .filter(Boolean)
+                  : [];
+                return [...current, finalUrl].join("\n");
+              });
+            });
+          });
+          e.target.value = "";
+        }}
+        style={{ display: "none" }}
+      />
+    </label>
+  </div>
 
-  if (imageItems.length === 0) return null;
+  {/* حقل لإدخال رابط مباشر قصير فقط (يخفي سلاسل data:image الطويلة) */}
+  <input
+    type="url"
+    dir="ltr"
+    placeholder="أو الصق رابط صورة مباشر (https://...)"
+    className="st-field"
+    onKeyDown={(e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const input = e.currentTarget;
+        const url = input.value.trim();
+        if (!url || url.startsWith("data:image/")) return;
+        setNewImagesText((prev) => (prev ? `${prev}\n${url}` : url));
+        input.value = "";
+      }
+    }}
+  />
 
-  const handleRemoveImage = (indexToRemove: number) => {
-    const updated = imageItems.filter((_, idx) => idx !== indexToRemove);
-    setNewImagesText(updated.join("\n"));
-  };
+  {(() => {
+    const imageItems = newImagesText
+      .split("\n")
+      .map((item) => item.trim())
+      .filter(Boolean);
 
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 10,
-        marginTop: 10,
-      }}
-    >
-      {imageItems.map((src, idx) => (
-        <div
-          key={`${idx}-${src.slice(0, 24)}`}
-          style={{
-            position: "relative",
-            width: 88,
-            height: 88,
-            borderRadius: 10,
-            overflow: "hidden",
-            border: "1px solid #d1d5db",
-            backgroundColor: "#f9fafb",
-          }}
-        >
-          <img
-            src={src}
-            alt={`صورة المنتج ${idx + 1}`}
+    if (imageItems.length === 0) return null;
+
+    const handleRemoveImage = (indexToRemove: number) => {
+      const updated = imageItems.filter((_, idx) => idx !== indexToRemove);
+      setNewImagesText(updated.join("\n"));
+    };
+
+    return (
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: 10,
+          marginTop: 10,
+        }}
+      >
+        {imageItems.map((src, idx) => (
+          <div
+            key={`${idx}-${src.slice(0, 20)}`}
             style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-              display: "block",
-            }}
-          />
-          <button
-            type="button"
-            onClick={() => handleRemoveImage(idx)}
-            aria-label="حذف الصورة"
-            style={{
-              position: "absolute",
-              top: 4,
-              right: 4,
-              width: 22,
-              height: 22,
-              borderRadius: "50%",
-              border: "none",
-              backgroundColor: "rgba(17, 24, 39, 0.8)",
-              color: "#fff",
-              cursor: "pointer",
-              fontSize: 13,
-              lineHeight: 1,
+              position: "relative",
+              width: 88,
+              height: 88,
+              borderRadius: 10,
+              overflow: "hidden",
+              border: "1px solid #d1d5db",
+              backgroundColor: "#f9fafb",
             }}
           >
-            ×
-          </button>
-        </div>
-      ))}
-    </div>
-  );
-})()}
-
-                        </div>
+            <img
+              src={src}
+              alt={`صورة المنتج ${idx + 1}`}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                display: "block",
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => handleRemoveImage(idx)}
+              aria-label="حذف الصورة"
+              style={{
+                position: "absolute",
+                top: 4,
+                right: 4,
+                width: 22,
+                height: 22,
+                borderRadius: "50%",
+                border: "none",
+                backgroundColor: "rgba(17, 24, 39, 0.8)",
+                color: "#fff",
+                cursor: "pointer",
+                fontSize: 13,
+                lineHeight: 1,
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+    );
+  })()}
+</div>
 
                         <div>
                           <label
