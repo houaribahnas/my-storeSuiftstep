@@ -150,31 +150,59 @@ interface FeedbackCard {
 const FALLBACK_PRODUCT_IMAGE =
   "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=92";
 
+function isValidImageSource(src: unknown): boolean {
+  if (typeof src !== "string") return false;
+  const value = src.trim();
+  if (!value) return false;
+
+  if (value.startsWith("data:image/")) {
+    const commaIndex = value.indexOf(",");
+    if (commaIndex === -1) return false;
+    const header = value.slice(0, commaIndex);
+    const body = value.slice(commaIndex + 1).replace(/\s+/g, "");
+    return (
+      /^data:image\/(png|jpeg|jpg|webp|gif);base64$/i.test(header) &&
+      body.length > 40
+    );
+  }
+
+  return (
+    value.startsWith("https://") ||
+    value.startsWith("http://") ||
+    value.startsWith("/")
+  );
+}
+
+function normalizeImageUrl(src: unknown): string {
+  if (!isValidImageSource(src)) return "";
+  const value = String(src).trim();
+  if (value.startsWith("data:image/")) {
+    const commaIndex = value.indexOf(",");
+    return `${value.slice(0, commaIndex + 1)}${value
+      .slice(commaIndex + 1)
+      .replace(/\s+/g, "")}`;
+  }
+  return value;
+}
+
+function getSafeProductImages(images: unknown): string[] {
+  if (!Array.isArray(images)) return [FALLBACK_PRODUCT_IMAGE];
+  const validList = Array.from(
+    new Set(
+      images
+        .map((item) => normalizeImageUrl(item))
+        .filter((url): url is string => Boolean(url))
+    )
+  );
+  return validList.length > 0 ? validList : [FALLBACK_PRODUCT_IMAGE];
+}
+
 function sanitizeImageSrc(
   src: unknown,
   fallback: string = FALLBACK_PRODUCT_IMAGE
 ): string {
-  if (typeof src !== "string") return fallback;
-  const trimmed = src.trim();
-  if (!trimmed) return fallback;
-
-  if (trimmed.startsWith("data:image/")) {
-    const commaIdx = trimmed.indexOf(",");
-    if (commaIdx === -1) return fallback;
-    const base64Part = trimmed.slice(commaIdx + 1).replace(/\s+/g, "");
-    if (base64Part.length < 32) return fallback;
-    return `${trimmed.slice(0, commaIdx + 1)}${base64Part}`;
-  }
-
-  if (
-    trimmed.startsWith("https://") ||
-    trimmed.startsWith("http://") ||
-    trimmed.startsWith("/")
-  ) {
-    return trimmed;
-  }
-
-  return fallback;
+  const normalized = normalizeImageUrl(src);
+  return normalized || fallback;
 }
 
 function sanitizeProductImages(
@@ -184,33 +212,70 @@ function sanitizeProductImages(
   if (!Array.isArray(images) || images.length === 0) {
     return [fallback];
   }
-  const cleaned = images
-    .map((img) => sanitizeImageSrc(img, ""))
-    .filter((img): img is string => Boolean(img));
+  const cleaned = Array.from(
+    new Set(
+      images
+        .map((img) => normalizeImageUrl(img))
+        .filter((img): img is string => Boolean(img))
+    )
+  );
   return cleaned.length > 0 ? cleaned : [fallback];
 }
 
-function sanitizeStoreData(raw: StoreData): StoreData {
-  const safeProducts = Array.isArray(raw.products)
-    ? raw.products.map((p) => ({
-        ...p,
-        images: sanitizeProductImages(p.images),
-      }))
-    : INITIAL_STORE.products;
+function fileToCompressedImage(
+  file: File,
+  maxDimension = 900,
+  quality = 0.78
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type.startsWith("image/")) {
+      reject(new Error("الملف المختار ليس صورة صالحة"));
+      return;
+    }
 
-  return {
-    ...raw,
-    products: safeProducts,
-    settings: {
-      ...raw.settings,
-      logoUrl: raw.settings?.logoUrl
-        ? sanitizeImageSrc(raw.settings.logoUrl, "")
-        : "",
-      heroBackgroundUrl: raw.settings?.heroBackgroundUrl
-        ? sanitizeImageSrc(raw.settings.heroBackgroundUrl, "")
-        : "",
-    },
-  };
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+
+    img.onload = () => {
+      try {
+        const width = img.naturalWidth || img.width || 1;
+        const height = img.naturalHeight || img.height || 1;
+        const scale = Math.min(1, maxDimension / Math.max(width, height));
+
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          URL.revokeObjectURL(objectUrl);
+          reject(new Error("تعذر تجهيز مساحة الرسم"));
+          return;
+        }
+
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const resultUrl = canvas.toDataURL("image/jpeg", quality);
+        URL.revokeObjectURL(objectUrl);
+
+        if (!isValidImageSource(resultUrl)) {
+          reject(new Error("الصورة الناتجة غير صالحة"));
+          return;
+        }
+
+        resolve(resultUrl);
+      } catch (err) {
+        URL.revokeObjectURL(objectUrl);
+        reject(err);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("تعذر قراءة الصورة أو أنها تالفة"));
+    };
+
+    img.src = objectUrl;
+  });
 }
 
 const THEMES: Record<
@@ -745,7 +810,30 @@ const INITIAL_STORE: StoreData = {
   },
 };
 
-const STORAGE_KEY = "elite_store_tags_v17";
+function sanitizeStoreData(raw: StoreData): StoreData {
+  const safeProducts = Array.isArray(raw.products)
+    ? raw.products.map((p) => ({
+        ...p,
+        images: sanitizeProductImages(p.images),
+      }))
+    : INITIAL_STORE.products;
+
+  return {
+    ...raw,
+    products: safeProducts,
+    settings: {
+      ...raw.settings,
+      logoUrl: raw.settings?.logoUrl
+        ? sanitizeImageSrc(raw.settings.logoUrl, "")
+        : "",
+      heroBackgroundUrl: raw.settings?.heroBackgroundUrl
+        ? sanitizeImageSrc(raw.settings.heroBackgroundUrl, "")
+        : "",
+    },
+  };
+}
+
+const STORAGE_KEY = "elite_store_tags_v18";
 
 function WhatsAppIcon({ size = 20 }: { size?: number }) {
   return (
@@ -875,6 +963,8 @@ export default function HomePage() {
   const [wilayaSearch, setWilayaSearch] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const editImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const newImagesInputRef = useRef<HTMLInputElement | null>(null);
   const [feedbackCard, setFeedbackCard] = useState<FeedbackCard | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -1016,13 +1106,18 @@ export default function HomePage() {
   const [newCourierApiToken, setNewCourierApiToken] = useState("");
 
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [editingProductDraft, setEditingProductDraft] = useState<Product | null>(
+    null
+  );
   const [newName, setNewName] = useState("");
   const [newCategory, setNewCategory] = useState("أحذية");
   const [newPrice, setNewPrice] = useState("");
   const [newOldPrice, setNewOldPrice] = useState("");
   const [newStock, setNewStock] = useState("20");
   const [newBadge, setNewBadge] = useState("جديد");
-  const [newImagesText, setNewImagesText] = useState("");
+  const [newImagesList, setNewImagesList] = useState<string[]>([]);
+  const [newImageUrlDraft, setNewImageUrlDraft] = useState("");
+  const [editImageUrlDraft, setEditImageUrlDraft] = useState("");
   const [colorDraft, setColorDraft] = useState("");
   const [colorsList, setColorsList] = useState<string[]>(["أسود", "أبيض"]);
   const [sizeDraft, setSizeDraft] = useState("");
@@ -1255,7 +1350,7 @@ export default function HomePage() {
     } catch {
       notifyFeedback(
         "error",
-        "حجم البيانات كبير جداً للتخزين المحلي؛ يُنصح باستخدام روابط صور عالية الدقة."
+        "حجم البيانات كبير جداً للتخزين المحلي؛ يُنصح باستخدام روابط صور مباشرة أو تقليل عدد الصور."
       );
     }
     if (msg) {
@@ -2195,15 +2290,15 @@ export default function HomePage() {
     });
   }, [store.products, search, category]);
 
-  const resetProductForm = () => {
-    setEditingProductId(null);
+  const resetNewProductForm = () => {
     setNewName("");
     setNewCategory("أحذية");
     setNewPrice("");
     setNewOldPrice("");
     setNewStock("20");
     setNewBadge("جديد");
-    setNewImagesText("");
+    setNewImagesList([]);
+    setNewImageUrlDraft("");
     setColorDraft("");
     setColorsList(["أسود", "أبيض"]);
     setSizeDraft("");
@@ -2212,19 +2307,75 @@ export default function HomePage() {
   };
 
   const startEditProduct = (prod: Product) => {
+    const safeImgs = sanitizeProductImages(prod.images, "");
     setEditingProductId(prod.id);
-    setNewName(prod.name);
-    setNewCategory(prod.category || "أحذية");
-    setNewPrice(String(prod.price ?? ""));
-    setNewOldPrice(prod.oldPrice ? String(prod.oldPrice) : "");
-    setNewStock(String(prod.stock ?? 20));
-    setNewBadge(prod.badge || "");
-    setNewImagesText((prod.images || []).join("\n"));
-    setColorsList(Array.isArray(prod.colors) ? [...prod.colors] : []);
-    setSizesList(Array.isArray(prod.sizes) ? [...prod.sizes] : []);
-    setColorDraft("");
-    setSizeDraft("");
-    setNewDesc(prod.description || "");
+    setEditingProductDraft({
+      ...prod,
+      name: prod.name,
+      category: prod.category || "أحذية",
+      price: Number(prod.price) || 0,
+      oldPrice: prod.oldPrice,
+      stock: prod.stock ?? 0,
+      badge: prod.badge || "",
+      description: prod.description || "",
+      images: safeImgs.filter(Boolean),
+      colors: Array.isArray(prod.colors) ? [...prod.colors] : [],
+      sizes: Array.isArray(prod.sizes) ? [...prod.sizes] : [],
+    });
+    setEditImageUrlDraft("");
+  };
+
+  const handleSaveEditedProductCard = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingProductDraft) return;
+    const numericPrice = Number(editingProductDraft.price);
+    if (!editingProductDraft.name.trim() || !numericPrice || numericPrice <= 0) {
+      notifyFeedback(
+        "error",
+        "يرجى إدخال اسم المنتج وسعر صحيح أكبر من الصفر."
+      );
+      return;
+    }
+
+    const validImgs = sanitizeProductImages(editingProductDraft.images);
+    const updatedProduct: Product = {
+      ...editingProductDraft,
+      id: editingProductDraft.id,
+      name: editingProductDraft.name.trim(),
+      category: (editingProductDraft.category || "أحذية").trim() || "أحذية",
+      price: numericPrice,
+      oldPrice:
+        editingProductDraft.oldPrice &&
+        Number(editingProductDraft.oldPrice) > numericPrice
+          ? Number(editingProductDraft.oldPrice)
+          : undefined,
+      stock: Math.max(0, Number(editingProductDraft.stock) || 0),
+      badge: (editingProductDraft.badge || "").trim() || undefined,
+      description:
+        (editingProductDraft.description || "").trim() ||
+        "منتج مختار بجودة جيدة وخيار الدفع عند الاستلام.",
+      images: validImgs,
+      colors: Array.isArray(editingProductDraft.colors)
+        ? editingProductDraft.colors
+        : [],
+      sizes: Array.isArray(editingProductDraft.sizes)
+        ? editingProductDraft.sizes
+        : [],
+    };
+
+    persistStore(
+      {
+        ...store,
+        products: (store.products || []).map((p) =>
+          p.id === updatedProduct.id ? updatedProduct : p
+        ),
+      },
+      `✓ تم حفظ تعديلات المنتج "${updatedProduct.name}" وصوره (${updatedProduct.price.toLocaleString()} ${currency}).`
+    );
+
+    setEditingProductId(null);
+    setEditingProductDraft(null);
+    setEditImageUrlDraft("");
   };
 
   const handleTagKeyDown = (
@@ -2241,9 +2392,7 @@ export default function HomePage() {
         .map((s) => s.trim())
         .filter(Boolean);
       if (parts.length > 0) {
-        setList((prev) =>
-          Array.from(new Set([...prev, ...parts, ...list.filter(() => false)]))
-        );
+        setList((prev) => Array.from(new Set([...prev, ...parts, ...list])));
         setDraft("");
       }
     }
@@ -2255,59 +2404,71 @@ export default function HomePage() {
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
-      notifyFeedback("error", "يرجى اختيار ملف صورة صالح.");
+    fileToCompressedImage(file)
+      .then((compressedUrl) => {
+        onLoaded(compressedUrl);
+      })
+      .catch(() => {
+        notifyFeedback(
+          "error",
+          "تعذر قراءة الصورة المختارة؛ يرجى تجربة ملف صورة آخر."
+        );
+      });
+    e.target.value = "";
+  };
+
+  const handleUploadImagesBatch = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    onAppendValidUrls: (urls: string[]) => void
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
+
+    const accepted: string[] = [];
+    for (const file of files) {
+      try {
+        const compressed = await fileToCompressedImage(file);
+        if (isValidImageSource(compressed)) {
+          accepted.push(compressed);
+        }
+      } catch {
+        notifyFeedback(
+          "error",
+          `تعذر تحميل الصورة "${file.name}"؛ تم تجاهل الملف التالف.`
+        );
+      }
+    }
+
+    e.target.value = "";
+
+    if (accepted.length > 0) {
+      onAppendValidUrls(accepted);
+      notifyFeedback(
+        "success",
+        `تمت إضافة ${accepted.length === 1 ? "الصورة" : `${accepted.length} صور`} بنجاح إلى المنتج.`
+      );
+    }
+  };
+
+  const handleAddDirectImageUrl = (
+    rawUrl: string,
+    onAddValidUrl: (cleanUrl: string) => void,
+    clearInput: () => void
+  ) => {
+    const normalized = normalizeImageUrl(rawUrl);
+    if (!normalized) {
+      notifyFeedback(
+        "error",
+        "الرابط غير صالح؛ أدخل رابط صورة يبدأ بـ https:// أو http:// أو ارفع ملف صورة."
+      );
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        onLoaded(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    onAddValidUrl(normalized);
+    clearInput();
+    notifyFeedback("success", "تمت إضافة رابط الصورة إلى صور المنتج.");
   };
 
-  const compressDataUrl = (
-    dataUrl: string,
-    maxSize = 900,
-    quality = 0.72
-  ): Promise<string> => {
-    return new Promise((resolve) => {
-      const cleanedSrc = sanitizeImageSrc(dataUrl, "");
-      if (!cleanedSrc) {
-        resolve(FALLBACK_PRODUCT_IMAGE);
-        return;
-      }
-      const image = new Image();
-      image.onload = () => {
-        const scale = Math.min(
-          1,
-          maxSize / Math.max(image.width || 1, image.height || 1)
-        );
-        const width = Math.max(1, Math.round(image.width * scale));
-        const height = Math.max(1, Math.round(image.height * scale));
-        const canvas = document.createElement("canvas");
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve(cleanedSrc);
-          return;
-        }
-        ctx.drawImage(image, 0, 0, width, height);
-        try {
-          resolve(canvas.toDataURL("image/jpeg", quality));
-        } catch {
-          resolve(cleanedSrc);
-        }
-      };
-      image.onerror = () => resolve(FALLBACK_PRODUCT_IMAGE);
-      image.src = cleanedSrc;
-    });
-  };
-
-  const saveProductFromAdmin = async (e: React.FormEvent) => {
+  const saveNewProductFromAdmin = (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = Number(newPrice);
     if (!newName.trim() || !numericPrice || numericPrice <= 0) {
@@ -2318,79 +2479,53 @@ export default function HomePage() {
       return;
     }
     const oldP = Number(newOldPrice);
-    const rawParsedImages = newImagesText
-      .split(/\r?\n|,(?![^"]*base64,)/)
-      .map((u) => u.trim())
-      .filter(Boolean);
 
-    const parsedImages = await Promise.all(
-      rawParsedImages.map((src) =>
-        src.startsWith("data:image/")
-          ? compressDataUrl(src)
-          : Promise.resolve(sanitizeImageSrc(src, FALLBACK_PRODUCT_IMAGE))
-      )
+    const combinedNewImages = sanitizeProductImages([
+      ...newImagesList,
+      ...(newImageUrlDraft.trim() ? [newImageUrlDraft.trim()] : []),
+    ]);
+
+    const finalColors = Array.from(
+      new Set([
+        ...colorsList,
+        ...colorDraft
+          .split(/[,،]+/)
+          .map((c) => c.trim())
+          .filter(Boolean),
+      ])
     );
 
-    const finalColors = [
-      ...colorsList,
-      ...colorDraft
-        .split(",")
-        .map((c) => c.trim())
-        .filter(Boolean),
-    ].filter((v, i, arr) => arr.indexOf(v) === i);
-
-    const finalSizes = [
-      ...sizesList,
-      ...sizeDraft
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-    ].filter((v, i, arr) => arr.indexOf(v) === i);
+    const finalSizes = Array.from(
+      new Set([
+        ...sizesList,
+        ...sizeDraft
+          .split(/[,،]+/)
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ])
+    );
 
     const payload: Product = {
-      id: editingProductId || `prod-${Date.now()}`,
+      id: `prod-${Date.now()}`,
       name: newName.trim(),
       category: newCategory.trim() || "أحذية",
       price: numericPrice,
-      ...(oldP > numericPrice ? { oldPrice: oldP } : { oldPrice: undefined }),
+      ...(oldP > numericPrice ? { oldPrice: oldP } : {}),
       badge: newBadge.trim() || undefined,
       description:
         newDesc.trim() ||
         "منتج مختار بجودة جيدة وخيار الدفع عند الاستلام.",
-      images:
-        parsedImages.length > 0
-          ? sanitizeProductImages(parsedImages)
-          : [FALLBACK_PRODUCT_IMAGE],
+      images: combinedNewImages,
       colors: finalColors,
       sizes: finalSizes,
       stock: Math.max(0, Number(newStock) || 0),
     };
 
-    try {
-      if (editingProductId) {
-        persistStore(
-          {
-            ...store,
-            products: store.products.map((p) =>
-              p.id === editingProductId ? payload : p
-            ),
-          },
-          `تم تحديث المنتج "${payload.name}" وسعره (${numericPrice.toLocaleString()} ${currency}).`
-        );
-      } else {
-        persistStore(
-          { ...store, products: [payload, ...(store.products || [])] },
-          `تمت إضافة المنتج "${payload.name}" بنجاح.`
-        );
-      }
-      resetProductForm();
-    } catch (err) {
-      console.error("Error saving product:", err);
-      notifyFeedback(
-        "error",
-        "تعذر حفظ المنتج؛ قد يكون حجم الصورة كبيراً جداً بالنسبة للتخزين."
-      );
-    }
+    persistStore(
+      { ...store, products: [payload, ...(store.products || [])] },
+      `تمت إضافة المنتج "${payload.name}" بنجاح.`
+    );
+    resetNewProductForm();
   };
 
   const policies: StorePolicies = store.settings?.policies || {
@@ -2498,7 +2633,7 @@ export default function HomePage() {
   );
 
   const safeActiveImages = useMemo(
-    () => (activeProduct ? sanitizeProductImages(activeProduct.images) : []),
+    () => (activeProduct ? getSafeProductImages(activeProduct.images) : []),
     [activeProduct]
   );
 
@@ -2891,6 +3026,9 @@ export default function HomePage() {
           font-size: 12.5px;
           font-weight: 700;
           cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
         }
         .st-opt.selected {
           background: ${activeTheme.accentDark};
@@ -3875,7 +4013,8 @@ export default function HomePage() {
 
             <section className="st-grid">
               {products.map((p) => {
-                const img = sanitizeImageSrc(p.images?.[0]);
+                const safeImgs = getSafeProductImages(p.images);
+                const img = safeImgs[0] || FALLBACK_PRODUCT_IMAGE;
                 const discount =
                   p.oldPrice && p.oldPrice > p.price
                     ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100)
@@ -3892,6 +4031,7 @@ export default function HomePage() {
                         <img
                           src={img}
                           alt={p.name}
+                          loading="lazy"
                           onError={(e) => {
                             if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
                               e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
@@ -5326,8 +5466,327 @@ export default function HomePage() {
                         gap: 16,
                       }}
                     >
+                      {editingProductDraft && (
+                        <form
+                          onSubmit={handleSaveEditedProductCard}
+                          style={{
+                            border: `2px solid ${activeTheme.accent}`,
+                            borderRadius: 16,
+                            padding: 16,
+                            background: activeTheme.accentSoft,
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 10,
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                            }}
+                          >
+                            <strong
+                              style={{
+                                fontSize: 14,
+                                color: activeTheme.accentDark,
+                              }}
+                            >
+                              ✏️ تعديل المنتج الحالي: {editingProductDraft.name}
+                            </strong>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProductId(null);
+                                setEditingProductDraft(null);
+                              }}
+                              className="st-opt"
+                            >
+                              إلغاء التعديل
+                            </button>
+                          </div>
+
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                "repeat(auto-fit, minmax(150px, 1fr))",
+                              gap: 8,
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={editingProductDraft.name}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  name: e.target.value,
+                                })
+                              }
+                              placeholder="اسم المنتج *"
+                              className="st-field"
+                            />
+                            <input
+                              type="text"
+                              value={editingProductDraft.category || ""}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  category: e.target.value,
+                                })
+                              }
+                              placeholder="الفئة"
+                              className="st-field"
+                            />
+                            <input
+                              type="number"
+                              value={editingProductDraft.price}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  price: Number(e.target.value),
+                                })
+                              }
+                              placeholder={`السعر (${currency}) *`}
+                              className="st-field"
+                            />
+                            <input
+                              type="number"
+                              value={editingProductDraft.oldPrice ?? ""}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  oldPrice: e.target.value
+                                    ? Number(e.target.value)
+                                    : undefined,
+                                })
+                              }
+                              placeholder="السعر القديم"
+                              className="st-field"
+                            />
+                            <input
+                              type="number"
+                              value={editingProductDraft.stock ?? 0}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  stock: Number(e.target.value),
+                                })
+                              }
+                              placeholder="المخزون"
+                              className="st-field"
+                            />
+                            <input
+                              type="text"
+                              value={editingProductDraft.badge || ""}
+                              onChange={(e) =>
+                                setEditingProductDraft({
+                                  ...editingProductDraft,
+                                  badge: e.target.value,
+                                })
+                              }
+                              placeholder="الشارة"
+                              className="st-field"
+                            />
+                          </div>
+
+                          <div>
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: 8,
+                                marginBottom: 6,
+                              }}
+                            >
+                              <span style={{ fontSize: 12, fontWeight: 700 }}>
+                                صور هذا المنتج فقط ({(editingProductDraft.images || []).length}):
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  editImagesInputRef.current?.click()
+                                }
+                                className="st-opt"
+                              >
+                                + رفع صورة لهذا المنتج
+                              </button>
+                              <input
+                                ref={editImagesInputRef}
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) =>
+                                  handleUploadImagesBatch(e, (addedUrls) => {
+                                    setEditingProductDraft((prev) => {
+                                      if (!prev) return prev;
+                                      const existing = Array.isArray(prev.images)
+                                        ? prev.images
+                                        : [];
+                                      return {
+                                        ...prev,
+                                        images: sanitizeProductImages([
+                                          ...existing,
+                                          ...addedUrls,
+                                        ]),
+                                      };
+                                    });
+                                  })
+                                }
+                                style={{ display: "none" }}
+                              />
+                            </div>
+
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <input
+                                type="url"
+                                dir="ltr"
+                                value={editImageUrlDraft}
+                                onChange={(e) =>
+                                  setEditImageUrlDraft(e.target.value)
+                                }
+                                placeholder="إضافة رابط صورة مباشر لهذا المنتج (https://...)"
+                                className="st-field"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleAddDirectImageUrl(
+                                    editImageUrlDraft,
+                                    (cleanUrl) => {
+                                      setEditingProductDraft((prev) => {
+                                        if (!prev) return prev;
+                                        const existing = Array.isArray(
+                                          prev.images
+                                        )
+                                          ? prev.images
+                                          : [];
+                                        return {
+                                          ...prev,
+                                          images: sanitizeProductImages([
+                                            ...existing,
+                                            cleanUrl,
+                                          ]),
+                                        };
+                                      });
+                                    },
+                                    () => setEditImageUrlDraft("")
+                                  )
+                                }
+                                className="st-opt"
+                              >
+                                إضافة رابط
+                              </button>
+                            </div>
+
+                            {(editingProductDraft.images || []).length > 0 && (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: 10,
+                                  marginTop: 10,
+                                }}
+                              >
+                                {(editingProductDraft.images || []).map(
+                                  (src, idx) => {
+                                    const safeSrc = sanitizeImageSrc(src);
+                                    return (
+                                      <div
+                                        key={`${editingProductDraft.id}-edit-img-${idx}`}
+                                        style={{
+                                          position: "relative",
+                                          width: 84,
+                                          height: 84,
+                                          borderRadius: 10,
+                                          overflow: "hidden",
+                                          border: "1px solid #cbd5e1",
+                                          backgroundColor: "#ffffff",
+                                        }}
+                                      >
+                                        <img
+                                          src={safeSrc}
+                                          alt={`صورة ${idx + 1}`}
+                                          onError={(e) => {
+                                            if (
+                                              e.currentTarget.src !==
+                                              FALLBACK_PRODUCT_IMAGE
+                                            ) {
+                                              e.currentTarget.src =
+                                                FALLBACK_PRODUCT_IMAGE;
+                                            }
+                                          }}
+                                          style={{
+                                            width: "100%",
+                                            height: "100%",
+                                            objectFit: "cover",
+                                            display: "block",
+                                          }}
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setEditingProductDraft((prev) =>
+                                              prev
+                                                ? {
+                                                    ...prev,
+                                                    images: (
+                                                      prev.images || []
+                                                    ).filter((_, i) => i !== idx),
+                                                  }
+                                                : prev
+                                            )
+                                          }
+                                          aria-label="حذف الصورة"
+                                          style={{
+                                            position: "absolute",
+                                            top: 4,
+                                            right: 4,
+                                            width: 22,
+                                            height: 22,
+                                            borderRadius: "50%",
+                                            border: "none",
+                                            backgroundColor:
+                                              "rgba(17, 24, 39, 0.85)",
+                                            color: "#fff",
+                                            cursor: "pointer",
+                                            fontSize: 13,
+                                            lineHeight: 1,
+                                          }}
+                                        >
+                                          ×
+                                        </button>
+                                      </div>
+                                    );
+                                  }
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          <input
+                            type="text"
+                            value={editingProductDraft.description || ""}
+                            onChange={(e) =>
+                              setEditingProductDraft({
+                                ...editingProductDraft,
+                                description: e.target.value,
+                              })
+                            }
+                            placeholder="وصف المنتج..."
+                            className="st-field"
+                          />
+
+                          <button type="submit" className="st-btn primary">
+                            ✓ حفظ التعديلات على المنتج
+                          </button>
+                        </form>
+                      )}
+
                       <form
-                        onSubmit={saveProductFromAdmin}
+                        onSubmit={saveNewProductFromAdmin}
                         style={{
                           border: "1px solid #e2e8f0",
                           borderRadius: 16,
@@ -5345,19 +5804,8 @@ export default function HomePage() {
                           }}
                         >
                           <strong style={{ fontSize: 13.5 }}>
-                            {editingProductId
-                              ? "تعديل منتج وسعره"
-                              : "+ إضافة منتج جديد"}
+                            + إضافة منتج جديد
                           </strong>
-                          {editingProductId && (
-                            <button
-                              type="button"
-                              onClick={resetProductForm}
-                              className="st-opt"
-                            >
-                              إلغاء
-                            </button>
-                          )}
                         </div>
                         <div
                           style={{
@@ -5421,153 +5869,151 @@ export default function HomePage() {
                             }}
                           >
                             <span style={{ fontSize: 12, fontWeight: 700 }}>
-                              صور المنتج:
+                              صور المنتج الجديد ({newImagesList.length}):
                             </span>
-                            <label className="st-opt">
+                            <button
+                              type="button"
+                              onClick={() => newImagesInputRef.current?.click()}
+                              className="st-opt"
+                            >
                               رفع صورة عالية الدقة
-                              <input
-                                type="file"
-                                accept="image/*"
-                                multiple
-                                onChange={(e) => {
-                                  const files = Array.from(e.target.files || []);
-                                  files.forEach((file) => {
-                                    const singleFileEvent = {
-                                      ...e,
-                                      target: {
-                                        ...e.target,
-                                        files: [file] as unknown as FileList,
-                                      },
-                                      currentTarget: {
-                                        ...e.currentTarget,
-                                        files: [file] as unknown as FileList,
-                                      },
-                                    } as React.ChangeEvent<HTMLInputElement>;
-
-                                    handleHighResImageFile(
-                                      singleFileEvent,
-                                      async (rawUrl) => {
-                                        const finalUrl = rawUrl.startsWith(
-                                          "data:image/"
-                                        )
-                                          ? await compressDataUrl(rawUrl)
-                                          : rawUrl;
-
-                                        setNewImagesText((prev) => {
-                                          const current = prev
-                                            ? prev
-                                                .split("\n")
-                                                .map((s) => s.trim())
-                                                .filter(Boolean)
-                                            : [];
-                                          return [...current, finalUrl].join(
-                                            "\n"
-                                          );
-                                        });
-                                      }
-                                    );
-                                  });
-                                  e.target.value = "";
-                                }}
-                                style={{ display: "none" }}
-                              />
-                            </label>
+                            </button>
+                            <input
+                              ref={newImagesInputRef}
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onChange={(e) =>
+                                handleUploadImagesBatch(e, (addedUrls) => {
+                                  setNewImagesList((prev) =>
+                                    sanitizeProductImages([
+                                      ...prev,
+                                      ...addedUrls,
+                                    ])
+                                  );
+                                })
+                              }
+                              style={{ display: "none" }}
+                            />
                           </div>
 
-                          <input
-                            type="url"
-                            dir="ltr"
-                            placeholder="أو الصق رابط صورة مباشر (https://...)"
-                            className="st-field"
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") {
-                                e.preventDefault();
-                                const input = e.currentTarget;
-                                const url = input.value.trim();
-                                if (!url || url.startsWith("data:image/"))
-                                  return;
-                                setNewImagesText((prev) =>
-                                  prev ? `${prev}\n${url}` : url
-                                );
-                                input.value = "";
+                          <div style={{ display: "flex", gap: 6 }}>
+                            <input
+                              type="url"
+                              dir="ltr"
+                              value={newImageUrlDraft}
+                              onChange={(e) =>
+                                setNewImageUrlDraft(e.target.value)
                               }
-                            }}
-                          />
+                              placeholder="أو الصق رابط صورة مباشر (https://...)"
+                              className="st-field"
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleAddDirectImageUrl(
+                                    newImageUrlDraft,
+                                    (cleanUrl) => {
+                                      setNewImagesList((prev) =>
+                                        sanitizeProductImages([
+                                          ...prev,
+                                          cleanUrl,
+                                        ])
+                                      );
+                                    },
+                                    () => setNewImageUrlDraft("")
+                                  );
+                                }
+                              }}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleAddDirectImageUrl(
+                                  newImageUrlDraft,
+                                  (cleanUrl) => {
+                                    setNewImagesList((prev) =>
+                                      sanitizeProductImages([...prev, cleanUrl])
+                                    );
+                                  },
+                                  () => setNewImageUrlDraft("")
+                                )
+                              }
+                              className="st-opt"
+                            >
+                              إضافة رابط
+                            </button>
+                          </div>
 
-                          {(() => {
-                            const imageItems = newImagesText
-                              .split("\n")
-                              .map((item) => item.trim())
-                              .filter(Boolean);
-
-                            if (imageItems.length === 0) return null;
-
-                            const handleRemoveImage = (indexToRemove: number) => {
-                              const updated = imageItems.filter(
-                                (_, idx) => idx !== indexToRemove
-                              );
-                              setNewImagesText(updated.join("\n"));
-                            };
-
-                            return (
-                              <div
-                                style={{
-                                  display: "flex",
-                                  flexWrap: "wrap",
-                                  gap: 10,
-                                  marginTop: 10,
-                                }}
-                              >
-                                {imageItems.map((src, idx) => (
-                                  <div
-                                    key={`${idx}-${src.slice(0, 20)}`}
+                          {newImagesList.length > 0 && (
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                gap: 10,
+                                marginTop: 10,
+                              }}
+                            >
+                              {newImagesList.map((src, idx) => (
+                                <div
+                                  key={`new-img-${idx}`}
+                                  style={{
+                                    position: "relative",
+                                    width: 88,
+                                    height: 88,
+                                    borderRadius: 10,
+                                    overflow: "hidden",
+                                    border: "1px solid #d1d5db",
+                                    backgroundColor: "#f9fafb",
+                                  }}
+                                >
+                                  <img
+                                    src={sanitizeImageSrc(src)}
+                                    alt={`صورة المنتج ${idx + 1}`}
+                                    onError={(e) => {
+                                      if (
+                                        e.currentTarget.src !==
+                                        FALLBACK_PRODUCT_IMAGE
+                                      ) {
+                                        e.currentTarget.src =
+                                          FALLBACK_PRODUCT_IMAGE;
+                                      }
+                                    }}
                                     style={{
-                                      position: "relative",
-                                      width: 88,
-                                      height: 88,
-                                      borderRadius: 10,
-                                      overflow: "hidden",
-                                      border: "1px solid #d1d5db",
-                                      backgroundColor: "#f9fafb",
+                                      width: "100%",
+                                      height: "100%",
+                                      objectFit: "cover",
+                                      display: "block",
+                                    }}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setNewImagesList((prev) =>
+                                        prev.filter((_, i) => i !== idx)
+                                      )
+                                    }
+                                    aria-label="حذف الصورة"
+                                    style={{
+                                      position: "absolute",
+                                      top: 4,
+                                      right: 4,
+                                      width: 22,
+                                      height: 22,
+                                      borderRadius: "50%",
+                                      border: "none",
+                                      backgroundColor: "rgba(17, 24, 39, 0.8)",
+                                      color: "#fff",
+                                      cursor: "pointer",
+                                      fontSize: 13,
+                                      lineHeight: 1,
                                     }}
                                   >
-                                    <img
-                                      src={src}
-                                      alt={`صورة المنتج ${idx + 1}`}
-                                      style={{
-                                        width: "100%",
-                                        height: "100%",
-                                        objectFit: "cover",
-                                        display: "block",
-                                      }}
-                                    />
-                                    <button
-                                      type="button"
-                                      onClick={() => handleRemoveImage(idx)}
-                                      aria-label="حذف الصورة"
-                                      style={{
-                                        position: "absolute",
-                                        top: 4,
-                                        right: 4,
-                                        width: 22,
-                                        height: 22,
-                                        borderRadius: "50%",
-                                        border: "none",
-                                        backgroundColor:
-                                          "rgba(17, 24, 39, 0.8)",
-                                        color: "#fff",
-                                        cursor: "pointer",
-                                        fontSize: 13,
-                                        lineHeight: 1,
-                                      }}
-                                    >
-                                      ×
-                                    </button>
-                                  </div>
-                                ))}
-                              </div>
-                            );
-                          })()}
+                                    ×
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         <div>
@@ -5689,61 +6135,105 @@ export default function HomePage() {
                         />
 
                         <button type="submit" className="st-btn primary">
-                          {editingProductId ? "حفظ التعديل" : "إضافة المنتج"}
+                          إضافة المنتج
                         </button>
                       </form>
 
-                      {store.products.map((p) => (
-                        <div
-                          key={p.id}
-                          style={{
-                            display: "flex",
-                            flexWrap: "wrap",
-                            justifyContent: "space-between",
-                            alignItems: "center",
-                            gap: 8,
-                            border: "1px solid #e2e8f0",
-                            borderRadius: 12,
-                            padding: "10px 14px",
-                            fontSize: 13,
-                          }}
-                        >
-                          <div>
-                            <strong>{p.name}</strong> —{" "}
-                            <span style={{ color: "#059669", fontWeight: 700 }}>
-                              {Number(p.price).toLocaleString()} {currency}
-                            </span>{" "}
-                            · المخزون: {p.stock ?? 0}
-                          </div>
-                          <div style={{ display: "flex", gap: 6 }}>
-                            <button
-                              type="button"
-                              onClick={() => startEditProduct(p)}
-                              className="st-opt"
+                      {store.products.map((p) => {
+                        const safeThumb = getSafeProductImages(p.images)[0];
+                        return (
+                          <div
+                            key={p.id}
+                            style={{
+                              display: "flex",
+                              flexWrap: "wrap",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: 8,
+                              border:
+                                editingProductId === p.id
+                                  ? `2px solid ${activeTheme.accent}`
+                                  : "1px solid #e2e8f0",
+                              borderRadius: 12,
+                              padding: "10px 14px",
+                              fontSize: 13,
+                              background:
+                                editingProductId === p.id
+                                  ? activeTheme.accentSoft
+                                  : "#ffffff",
+                            }}
+                          >
+                            <div
+                              style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 10,
+                              }}
                             >
-                              تعديل
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                persistStore(
-                                  {
-                                    ...store,
-                                    products: store.products.filter(
-                                      (x) => x.id !== p.id
-                                    ),
-                                  },
-                                  `تم حذف المنتج "${p.name}".`
-                                )
-                              }
-                              className="st-opt"
-                              style={{ color: "#dc2626" }}
-                            >
-                              حذف
-                            </button>
+                              <img
+                                src={safeThumb}
+                                alt={p.name}
+                                onError={(e) => {
+                                  if (
+                                    e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE
+                                  ) {
+                                    e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                                  }
+                                }}
+                                style={{
+                                  width: 44,
+                                  height: 44,
+                                  borderRadius: 8,
+                                  objectFit: "cover",
+                                }}
+                              />
+                              <div>
+                                <strong>{p.name}</strong> —{" "}
+                                <span
+                                  style={{
+                                    color: "#059669",
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {Number(p.price).toLocaleString()} {currency}
+                                </span>{" "}
+                                · المخزون: {p.stock ?? 0}
+                              </div>
+                            </div>
+                            <div style={{ display: "flex", gap: 6 }}>
+                              <button
+                                type="button"
+                                onClick={() => startEditProduct(p)}
+                                className="st-opt"
+                              >
+                                تعديل
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (editingProductId === p.id) {
+                                    setEditingProductId(null);
+                                    setEditingProductDraft(null);
+                                  }
+                                  persistStore(
+                                    {
+                                      ...store,
+                                      products: store.products.filter(
+                                        (x) => x.id !== p.id
+                                      ),
+                                    },
+                                    `تم حذف المنتج "${p.name}".`
+                                  );
+                                }}
+                                className="st-opt"
+                                style={{ color: "#dc2626" }}
+                              >
+                                حذف
+                              </button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
 
@@ -6615,16 +7105,17 @@ export default function HomePage() {
                                   افتراضية
                                 </span>
                               )}
-                              {c.apiUrl && (
-                                <div
-                                  dir="ltr"
-                                  style={{ color: "#64748b", fontSize: 11 }}
-                                >
-                                  {c.apiUrl}
-                                </div>
-                              )}
+                              <div
+                                style={{
+                                  color: "#64748b",
+                                  fontSize: 11.5,
+                                  marginTop: 2,
+                                }}
+                                dir="ltr"
+                              >
+                                {c.apiUrl || "بدون رابط API"}
+                              </div>
                             </div>
-
                             <div style={{ display: "flex", gap: 6 }}>
                               {idx > 0 && (
                                 <button
@@ -6633,7 +7124,7 @@ export default function HomePage() {
                                     const reordered = [
                                       c,
                                       ...couriersList.filter(
-                                        (item) => item.id !== c.id
+                                        (x) => x.id !== c.id
                                       ),
                                     ];
                                     persistStore(
@@ -6647,23 +7138,23 @@ export default function HomePage() {
                                   }}
                                   className="st-opt"
                                 >
-                                  جعلها افتراضية
+                                  تعيين كافتراضية
                                 </button>
                               )}
                               {couriersList.length > 1 && (
                                 <button
                                   type="button"
                                   onClick={() => {
-                                    const filtered = couriersList.filter(
-                                      (item) => item.id !== c.id
+                                    const remaining = couriersList.filter(
+                                      (x) => x.id !== c.id
                                     );
                                     persistStore(
                                       {
                                         ...store,
-                                        courier: filtered[0],
-                                        couriers: filtered,
+                                        courier: remaining[0],
+                                        couriers: remaining,
                                       },
-                                      `تم حذف "${c.providerName}".`
+                                      `تم حذف شركة "${c.providerName}".`
                                     );
                                   }}
                                   className="st-opt"
@@ -6683,7 +7174,7 @@ export default function HomePage() {
                             gridTemplateColumns:
                               "repeat(auto-fit, minmax(150px, 1fr))",
                             gap: 8,
-                            marginTop: 4,
+                            paddingTop: 6,
                           }}
                         >
                           <input
@@ -6700,7 +7191,7 @@ export default function HomePage() {
                             onChange={(e) =>
                               setNewCourierApiUrl(e.target.value)
                             }
-                            placeholder="API URL"
+                            placeholder="رابط API (اختياري)"
                             className="st-field"
                           />
                           <input
@@ -6708,7 +7199,7 @@ export default function HomePage() {
                             dir="ltr"
                             value={newCourierApiId}
                             onChange={(e) => setNewCourierApiId(e.target.value)}
-                            placeholder="API ID"
+                            placeholder="API ID / Key"
                             className="st-field"
                           />
                           <input
@@ -6722,7 +7213,7 @@ export default function HomePage() {
                             className="st-field"
                           />
                           <button type="submit" className="st-btn primary">
-                            + إضافة شركة
+                            + إضافة شركة توصيل
                           </button>
                         </form>
                       </div>
@@ -6731,14 +7222,15 @@ export default function HomePage() {
                         style={{
                           display: "grid",
                           gridTemplateColumns:
-                            "repeat(auto-fit, minmax(180px, 1fr))",
+                            "repeat(auto-fit, minmax(170px, 1fr))",
                           gap: 8,
                         }}
                       >
                         <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          الحد الأدنى للشحن المجاني ({currency}):
+                          حد الشحن المجاني ({currency}):
                           <input
                             type="number"
+                            min={0}
                             value={policies.freeShippingThreshold || 0}
                             onChange={(e) =>
                               persistStore({
@@ -6747,8 +7239,10 @@ export default function HomePage() {
                                   ...store.settings,
                                   policies: {
                                     ...policies,
-                                    freeShippingThreshold:
-                                      Number(e.target.value) || 0,
+                                    freeShippingThreshold: Math.max(
+                                      0,
+                                      Number(e.target.value) || 0
+                                    ),
                                   },
                                 },
                               })
@@ -6758,7 +7252,7 @@ export default function HomePage() {
                           />
                         </label>
                         <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          كود الخصم الترويجي:
+                          كود الخصم:
                           <input
                             type="text"
                             dir="ltr"
@@ -6806,14 +7300,43 @@ export default function HomePage() {
                             style={{ marginTop: 3 }}
                           />
                         </label>
+                        <label style={{ fontSize: 12, fontWeight: 700 }}>
+                          رمز مرور الإدارة (PIN):
+                          <input
+                            type="password"
+                            dir="ltr"
+                            value={policies.adminPin || ""}
+                            onChange={(e) =>
+                              persistStore({
+                                ...store,
+                                settings: {
+                                  ...store.settings,
+                                  policies: {
+                                    ...policies,
+                                    adminPin: e.target.value,
+                                  },
+                                },
+                              })
+                            }
+                            placeholder="اتركه فارغاً بدون قفل"
+                            className="st-field"
+                            style={{ marginTop: 3 }}
+                          />
+                        </label>
                       </div>
 
-                      <label style={{ fontSize: 12, fontWeight: 700 }}>
-                        رمز مرور اختياري لقفل لوحة الإدارة (اتركه فارغاً لإلغاء القفل):
+                      <label
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
+                      >
                         <input
-                          type="password"
-                          dir="ltr"
-                          value={policies.adminPin || ""}
+                          type="checkbox"
+                          checked={Boolean(policies.pauseOrders)}
                           onChange={(e) =>
                             persistStore({
                               ...store,
@@ -6821,19 +7344,17 @@ export default function HomePage() {
                                 ...store.settings,
                                 policies: {
                                   ...policies,
-                                  adminPin: e.target.value,
+                                  pauseOrders: e.target.checked,
                                 },
                               },
                             })
                           }
-                          placeholder="مثال: 1234"
-                          className="st-field"
-                          style={{ marginTop: 3 }}
                         />
+                        <span>إيقاف استقبال الطلبات الجديدة مؤقتاً</span>
                       </label>
 
-                      <input
-                        type="text"
+                      <textarea
+                        rows={2}
                         value={policies.shippingNote || ""}
                         onChange={(e) =>
                           persistStore({
@@ -6847,11 +7368,11 @@ export default function HomePage() {
                             },
                           })
                         }
-                        placeholder="ملاحظة التوصيل"
+                        placeholder="ملاحظة الشحن والتوصيل"
                         className="st-field"
                       />
-                      <input
-                        type="text"
+                      <textarea
+                        rows={2}
                         value={policies.returnPolicy || ""}
                         onChange={(e) =>
                           persistStore({
@@ -6865,11 +7386,11 @@ export default function HomePage() {
                             },
                           })
                         }
-                        placeholder="سياسة الاسترجاع والاستبدال"
+                        placeholder="سياسة الاستبدال والاسترجاع"
                         className="st-field"
                       />
-                      <input
-                        type="text"
+                      <textarea
+                        rows={2}
                         value={policies.privacyPolicy || ""}
                         onChange={(e) =>
                           persistStore({
@@ -6886,124 +7407,31 @@ export default function HomePage() {
                         placeholder="سياسة الخصوصية"
                         className="st-field"
                       />
-                      <label
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={policies.codEnabled !== false}
-                          onChange={(e) =>
-                            persistStore(
-                              {
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    codEnabled: e.target.checked,
-                                  },
-                                },
-                              },
-                              "تم تحديث خيار الدفع عند الاستلام."
-                            )
-                          }
-                        />
-                        <span>تفعيل الدفع عند الاستلام (Cash on Delivery)</span>
-                      </label>
-                      <label
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                          color: "#dc2626",
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(policies.pauseOrders)}
-                          onChange={(e) =>
-                            persistStore(
-                              {
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    pauseOrders: e.target.checked,
-                                  },
-                                },
-                              },
-                              e.target.checked
-                                ? "تم إيقاف استقبال الطلبات مؤقتاً."
-                                : "تم استئناف استقبال الطلبات."
-                            )
-                          }
-                        />
-                        <span>إيقاف استقبال الطلبات مؤقتاً</span>
-                      </label>
                     </div>
                   )}
 
                   {adminTab === "json" && (
-                    <div>
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          gap: 8,
-                          marginBottom: 10,
-                        }}
-                      >
-                        <input
-                          ref={fileInputRef}
-                          type="file"
-                          accept="application/json,.json"
-                          onChange={(e) => {
-                            const file = e.target.files?.[0];
-                            if (!file) return;
-                            const reader = new FileReader();
-                            reader.onload = () => {
-                              try {
-                                const parsed = JSON.parse(
-                                  String(reader.result || "")
-                                ) as StoreData;
-                                persistStore(parsed, "تم استيراد JSON بنجاح.");
-                              } catch (err) {
-                                notifyFeedback(
-                                  "error",
-                                  `صيغة JSON غير صحيحة: ${(err as Error).message}`
-                                );
-                              }
-                            };
-                            reader.readAsText(file);
-                          }}
-                          style={{ display: "none" }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => fileInputRef.current?.click()}
-                          className="st-opt"
-                        >
-                          استيراد
-                        </button>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: "flex", gap: 8 }}>
                         <button
                           type="button"
                           onClick={() => {
                             try {
                               const parsed = JSON.parse(jsonText) as StoreData;
-                              persistStore(parsed, "تم تطبيق JSON بنجاح.");
-                            } catch (err) {
+                              persistStore(
+                                parsed,
+                                "تم تطبيق بيانات JSON بنجاح."
+                              );
+                            } catch {
                               notifyFeedback(
                                 "error",
-                                `خطأ في JSON: ${(err as Error).message}`
+                                "صيغة JSON غير صحيحة؛ يرجى التحقق من الأقواس والفواصل."
                               );
                             }
                           }}
@@ -7016,29 +7444,28 @@ export default function HomePage() {
                           onClick={() => {
                             persistStore(
                               INITIAL_STORE,
-                              "تمت استعادة الإعدادات والمنتجات الافتراضية."
+                              "تمت إعادة التعيين إلى البيانات الافتراضية."
                             );
+                            if (typeof window !== "undefined") {
+                              localStorage.removeItem(STORAGE_KEY);
+                            }
                           }}
-                          className="st-opt"
-                          style={{ color: "#dc2626" }}
+                          className="st-btn"
                         >
-                          ↺ استعادة الافتراضي
+                          إعادة التعيين
                         </button>
                       </div>
                       <textarea
+                        rows={16}
+                        dir="ltr"
                         value={jsonText}
                         onChange={(e) => setJsonText(e.target.value)}
-                        rows={14}
-                        dir="ltr"
+                        className="st-field"
                         style={{
-                          width: "100%",
-                          background: "#0b1120",
-                          color: "#86efac",
-                          borderRadius: 12,
-                          padding: 12,
                           fontFamily: "monospace",
                           fontSize: 12,
-                          boxSizing: "border-box",
+                          background: "#0f172a",
+                          color: "#e2e8f0",
                         }}
                       />
                     </div>
@@ -7050,89 +7477,41 @@ export default function HomePage() {
         )
       )}
 
-      {/* نافذة الخصوصية والاستبدال والشحن */}
-      {privacyOpen && (
-        <div className="st-overlay" onClick={() => setPrivacyOpen(false)}>
-          <div
-            className="st-confirm-card"
-            style={{ textAlign: isRtl ? "right" : "left" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 800 }}>
-              🛡️ {t.privacyTitle}
-            </h3>
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
-                fontSize: 13.5,
-                color: "#334155",
-                lineHeight: 1.7,
-              }}
-            >
-              <div>
-                <strong>• الخصوصية:</strong>{" "}
-                {policies.privacyPolicy ||
-                  "نحافظ على سرية بياناتك ونستخدمها فقط لتأكيد الطلب وتوصيله إليك."}
-              </div>
-              <div>
-                <strong>• الاستبدال:</strong>{" "}
-                {policies.returnPolicy ||
-                  "يمكن استبدال المقاس خلال 48 ساعة من الاستلام بحالته الأصلية."}
-              </div>
-              <div>
-                <strong>• التوصيل:</strong>{" "}
-                {policies.shippingNote ||
-                  "يتم التوصيل إلى المنزل أو مكتب Stop Desk مع الدفع عند الاستلام."}
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => setPrivacyOpen(false)}
-              className="st-btn primary"
-              style={{ marginTop: 20, width: "100%" }}
-            >
-              {t.backToStore}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* بطاقة تأكيد الطلب */}
       {confirmedOrder && (
         <div className="st-overlay" onClick={() => setConfirmedOrder(null)}>
-          <div className="st-confirm-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="st-confirm-card"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div
               style={{
-                width: 68,
-                height: 68,
-                borderRadius: 999,
+                width: 60,
+                height: 60,
+                borderRadius: "50%",
                 background: "#dcfce7",
-                color: "#16a34a",
-                fontSize: 32,
-                fontWeight: 800,
+                color: "#15803d",
                 display: "grid",
                 placeItems: "center",
                 margin: "0 auto 14px",
+                fontSize: 30,
+                fontWeight: 800,
               }}
             >
               ✓
             </div>
-            <h3 style={{ margin: "0 0 6px", fontSize: 21, fontWeight: 800 }}>
+            <h3 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800 }}>
               {t.orderSuccessTitle}
             </h3>
             <p
               style={{
-                margin: 0,
+                margin: "0 0 18px",
                 fontSize: 13.5,
-                color: "#64748b",
-                lineHeight: 1.6,
+                color: "#475569",
+                lineHeight: 1.7,
               }}
             >
               {t.orderSuccessSub}
             </p>
-
             <div
               style={{
                 background: "#f8fafc",
@@ -7140,98 +7519,68 @@ export default function HomePage() {
                 borderRadius: 16,
                 padding: 16,
                 textAlign: isRtl ? "right" : "left",
-                fontSize: 13,
+                fontSize: 13.5,
                 display: "flex",
                 flexDirection: "column",
-                gap: 8,
-                margin: "16px 0 20px",
+                gap: 7,
+                marginBottom: 20,
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b" }}>ID:</span>
-                <strong dir="ltr">{confirmedOrder.id}</strong>
+              <div>
+                <strong>رقم الطلب:</strong>{" "}
+                <span dir="ltr">{confirmedOrder.id}</span>
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b" }}>
-                  {t.fullName.replace(" *", "")}:
-                </span>
-                <strong>{confirmedOrder.customer.name}</strong>
+              <div>
+                <strong>{t.fullName}:</strong> {confirmedOrder.customer.name}
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b" }}>
-                  {t.phone.replace(" *", "")}:
-                </span>
-                <strong dir="ltr">{confirmedOrder.customer.phone}</strong>
+              <div>
+                <strong>{t.phone}:</strong> {confirmedOrder.customer.phone}
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b" }}>{t.contactTimeLabel}:</span>
-                <strong>
-                  {contactTimeLabelText(confirmedOrder.customer.contactTime)}
-                </strong>
+              <div>
+                <strong>🕒 {t.contactTimeLabel}:</strong>{" "}
+                {contactTimeLabelText(confirmedOrder.customer.contactTime)}
               </div>
-              <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span style={{ color: "#64748b" }}>{t.shipping}:</span>
-                <strong>
-                  {confirmedOrder.customer.wilaya}
-                  {confirmedOrder.customer.commune
-                    ? ` · ${confirmedOrder.customer.commune}`
-                    : ""}{" "}
-                  (
-                  {confirmedOrder.customer.deliveryType === "home"
-                    ? t.homeDelivery
-                    : t.stopDesk}
+              <div>
+                <strong>{t.wilayaLabel}:</strong>{" "}
+                {confirmedOrder.customer.wilaya}
+                {confirmedOrder.customer.commune
+                  ? ` · ${confirmedOrder.customer.commune}`
+                  : ""}
+              </div>
+              <div>
+                <strong>{t.shipping}:</strong>{" "}
+                {confirmedOrder.customer.deliveryType === "home"
+                  ? t.homeDelivery
+                  : t.stopDesk}
+              </div>
+              <div>
+                <strong>المنتجات:</strong>{" "}
+                {confirmedOrder.items
+                  .map(
+                    (i) =>
+                      `${i.name} (${[i.color, i.size].filter(Boolean).join("/")}) ×${i.qty}`
                   )
-                </strong>
+                  .join(", ")}
               </div>
-              <div
-                style={{
-                  borderTop: "1px dashed #cbd5e1",
-                  paddingTop: 8,
-                  fontSize: 12.5,
-                  color: "#334155",
-                }}
-              >
-                {confirmedOrder.items.map((it, idx) => (
-                  <div key={idx}>
-                    • {it.name} —{" "}
-                    {[it.color, it.size].filter(Boolean).join(" / ")} ×{" "}
-                    {it.qty}
-                  </div>
-                ))}
-              </div>
-              {Boolean(confirmedOrder.discount && confirmedOrder.discount > 0) && (
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    color: "#059669",
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>{t.discountLabel}:</span>
-                  <span>
-                    -{confirmedOrder.discount?.toLocaleString()} {currency}
-                  </span>
+              {(confirmedOrder.discount || 0) > 0 && (
+                <div style={{ color: "#059669", fontWeight: 700 }}>
+                  <strong>{t.discountLabel}:</strong> -
+                  {Number(confirmedOrder.discount).toLocaleString()} {currency}
                 </div>
               )}
               <div
                 style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  borderTop: "1px dashed #cbd5e1",
+                  borderTop: "1px solid #e2e8f0",
                   paddingTop: 8,
+                  marginTop: 4,
                   fontSize: 16,
                   fontWeight: 800,
                   color: "#059669",
                 }}
               >
-                <span>{t.total}:</span>
-                <span>
-                  {confirmedOrder.total.toLocaleString()} {currency}
-                </span>
+                {t.total}: {confirmedOrder.total.toLocaleString()} {currency}
               </div>
             </div>
-
             <button
               type="button"
               onClick={() => setConfirmedOrder(null)}
@@ -7244,7 +7593,55 @@ export default function HomePage() {
         </div>
       )}
 
-      {/* الفوتر */}
+      {privacyOpen && (
+        <div className="st-overlay" onClick={() => setPrivacyOpen(false)}>
+          <div
+            className="st-confirm-card"
+            style={{ textAlign: isRtl ? "right" : "left", maxWidth: 540 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 800 }}>
+              {t.privacyTitle}
+            </h3>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+                fontSize: 13.5,
+                color: "#334155",
+                lineHeight: 1.75,
+                marginBottom: 20,
+              }}
+            >
+              <div>
+                <strong>• الخصوصية:</strong>{" "}
+                {policies.privacyPolicy ||
+                  "نحترم خصوصية بياناتك ونستخدم معلومات الطلب للتواصل والتوصيل فقط."}
+              </div>
+              <div>
+                <strong>• الاستبدال:</strong>{" "}
+                {policies.returnPolicy ||
+                  "إمكانية استبدال المقاس خلال 48 ساعة من الاستلام حسب الشروط."}
+              </div>
+              <div>
+                <strong>• الشحن:</strong>{" "}
+                {policies.shippingNote ||
+                  "توصيل منظم إلى المنزل أو مكتب Stop Desk مع الدفع عند الاستلام."}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(false)}
+              className="st-btn primary"
+              style={{ width: "100%" }}
+            >
+              {t.backToStore}
+            </button>
+          </div>
+        </div>
+      )}
+
       <footer className="st-footer">
         <div
           className="st-wrap"
@@ -7257,37 +7654,31 @@ export default function HomePage() {
           }}
         >
           <div>
-            <div
-              style={{
-                color: "#ffffff",
-                fontSize: 18,
-                fontWeight: 800,
-                marginBottom: 4,
-              }}
-            >
+            <div style={{ fontSize: 17, fontWeight: 800, color: "#ffffff" }}>
               {store.settings?.storeName}
             </div>
-            <div style={{ fontSize: 13.5, color: "#94a3b8" }}>
-              {store.settings?.storeTagline} ·{" "}
-              <span dir="ltr">{store.settings?.supportPhone}</span>
+            <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 4 }}>
+              {store.settings?.storeTagline}
             </div>
-            <button
-              type="button"
-              onClick={() => setPrivacyOpen(true)}
-              style={{
-                marginTop: 8,
-                background: "transparent",
-                border: "none",
-                color: "#fde68a",
-                fontSize: 12.5,
-                fontWeight: 700,
-                cursor: "pointer",
-                padding: 0,
-                textDecoration: "underline",
-              }}
-            >
-              {t.privacyLink}
-            </button>
+            <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 6 }}>
+              📞 {store.settings?.supportPhone} ·{" "}
+              <button
+                type="button"
+                onClick={() => setPrivacyOpen(true)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "#e2e8f0",
+                  textDecoration: "underline",
+                  cursor: "pointer",
+                  fontWeight: 700,
+                  padding: 0,
+                  fontSize: 12.5,
+                }}
+              >
+                {t.privacyLink}
+              </button>
+            </div>
           </div>
 
           <div className="st-socials">
