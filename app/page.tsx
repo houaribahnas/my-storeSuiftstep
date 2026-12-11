@@ -459,6 +459,9 @@ export default function StorePage() {
   const lang: LangCode = store.settings?.storeLanguage || "ar";
   const isRtl = lang === "ar";
   const t = I18N[lang] || I18N.ar;
+  const buyLabel = lang === "fr" ? "Acheter" : lang === "en" ? "Buy" : "شراء";
+  const orderNowLabel =
+    lang === "fr" ? "Commander" : lang === "en" ? "Order" : "اطلب الآن";
   const currency = store.settings?.currency || "د.ج";
   const activeTheme = THEMES[store.settings?.theme || "royal"] || THEMES.royal;
 
@@ -631,15 +634,15 @@ export default function StorePage() {
     const code = promoInput.trim().toUpperCase();
     if (!code) {
       setAppliedPromoCode("");
-      setPromoMessage("أدخل كود الخصم أولاً.");
+      setPromoMessage("أدخل كود الخصم.");
       return;
     }
     if (configuredPromo && code === configuredPromo && promoPercent > 0) {
       setAppliedPromoCode(code);
-      setPromoMessage(`✓ تم تفعيل كود الخصم (${promoPercent}%).`);
+      setPromoMessage(`✓ خصم ${promoPercent}%`);
     } else {
       setAppliedPromoCode("");
-      setPromoMessage("كود الخصم غير صالح أو غير مفعّل حالياً.");
+      setPromoMessage("كود غير صالح.");
     }
   };
 
@@ -714,7 +717,7 @@ export default function StorePage() {
     }
 
     if (!buyerName.trim() || !buyerPhone.trim()) {
-      setOrderError("يرجى إدخال الاسم الكامل ورقم الهاتف لإتمام الطلب.");
+      setOrderError("يرجى إدخال الاسم ورقم الهاتف.");
       return;
     }
 
@@ -802,7 +805,7 @@ export default function StorePage() {
         products: nextProducts,
         orders: [created, ...(store.orders || [])],
       },
-      `تم تسجيل الطلب الجديد ${created.id}.`
+      `تم تسجيل الطلب ${created.id}.`
     );
 
     if (marketing.orderSoundEnabled !== false) {
@@ -832,15 +835,15 @@ export default function StorePage() {
       "";
     const digits = rawPhone.replace(/\D+/g, "");
     const lines = [
-      `مرحباً ${store.settings?.storeName || "المتجر"}، أود تأكيد طلب:`,
+      `${store.settings?.storeName || "المتجر"} — ${orderNowLabel}:`,
       activeProduct
-        ? `• المنتج: ${activeProduct.name} (${[prodColor, prodSize].filter(Boolean).join(" / ") || "قياسي"}) ×${prodQty}`
-        : "• منتجات من السلة",
-      buyerName.trim() ? `• الاسم: ${buyerName.trim()}` : "",
-      buyerPhone.trim() ? `• الهاتف: ${buyerPhone.trim()}` : "",
-      `• الوجهة: ${destinationsMap[buyerWilaya] ? formatWilayaOption(destinationsMap[buyerWilaya]) : buyerWilaya}${buyerCommune ? ` - ${buyerCommune}` : ""}`,
-      `• التوصيل: ${deliveryType === "home" ? t.homeDelivery : t.stopDesk}`,
-      `• الإجمالي: ${orderTotal.toLocaleString()} ${currency}`,
+        ? `• ${activeProduct.name} (${[prodColor, prodSize].filter(Boolean).join(" / ") || "قياسي"}) ×${prodQty}`
+        : "• منتجات السلة",
+      buyerName.trim() ? `• ${buyerName.trim()}` : "",
+      buyerPhone.trim() ? `• ${buyerPhone.trim()}` : "",
+      `• ${destinationsMap[buyerWilaya] ? formatWilayaOption(destinationsMap[buyerWilaya]) : buyerWilaya}${buyerCommune ? ` - ${buyerCommune}` : ""}`,
+      `• ${deliveryType === "home" ? t.homeDelivery : t.stopDesk}`,
+      `• ${orderTotal.toLocaleString()} ${currency}`,
     ].filter(Boolean);
 
     const url = digits
@@ -1008,24 +1011,24 @@ export default function StorePage() {
     try {
       await navigator.clipboard.writeText(phone);
       setPhoneCopied(true);
-      notifyFeedback("success", "تم نسخ رقم الهاتف.");
+      notifyFeedback("success", "تم النسخ.");
       setTimeout(() => setPhoneCopied(false), 1800);
     } catch {
-      notifyFeedback("error", "تعذر نسخ رقم الهاتف تلقائياً.");
+      notifyFeedback("error", "تعذر النسخ تلقائياً.");
     }
   };
 
   const createPhoneOrderFromAdmin = (e: React.FormEvent) => {
     e.preventDefault();
     if (!phoneOrdName.trim() || !phoneOrdPhone.trim()) {
-      notifyFeedback("error", "يرجى إدخال اسم العميل ورقم الهاتف.");
+      notifyFeedback("error", "أدخل الاسم ورقم الهاتف.");
       return;
     }
     const prod =
       (store.products || []).find((p) => p.id === phoneOrdProductId) ||
       store.products?.[0];
     if (!prod) {
-      notifyFeedback("error", "لا يوجد منتج متاح لإضافة الطلب.");
+      notifyFeedback("error", "لا يوجد منتج متاح.");
       return;
     }
     const unitPrice =
@@ -1073,7 +1076,7 @@ export default function StorePage() {
         ...store,
         orders: [phoneOrder, ...(store.orders || [])],
       },
-      `تمت إضافة الطلب الهاتفي ${phoneOrder.id}.`
+      `تمت إضافة الطلب ${phoneOrder.id}.`
     );
     setPhoneOrdName("");
     setPhoneOrdPhone("");
@@ -1107,7 +1110,7 @@ export default function StorePage() {
     e.preventDefault();
     if (!editingOrderId) return;
     if (!editOrdName.trim() || !editOrdPhone.trim()) {
-      notifyFeedback("error", "اسم العميل ورقم الهاتف مطلوبان.");
+      notifyFeedback("error", "الاسم ورقم الهاتف مطلوبان.");
       return;
     }
     const subtotal = editOrdItems.reduce(
@@ -1145,7 +1148,7 @@ export default function StorePage() {
             : o
         ),
       },
-      `تم حفظ تعديلات الطلب ${editingOrderId}.`
+      `تم حفظ تعديل الطلب ${editingOrderId}.`
     );
     setEditingOrderId(null);
   };
@@ -1161,7 +1164,7 @@ export default function StorePage() {
         <p><strong>العميل:</strong> ${ord.customer.name} (${ord.customer.phone})</p>
         <p><strong>الوجهة:</strong> ${ord.customer.wilaya}${ord.customer.commune ? ` · ${ord.customer.commune}` : ""} (${ord.customer.deliveryType === "home" ? "منزل" : "Stop Desk"})</p>
         <p><strong>المنتجات:</strong> ${ord.items.map((i) => `${i.name} ×${i.qty}`).join("، ")}</p>
-        <p><strong>المجموع النهائي:</strong> ${Number(ord.total).toLocaleString()} ${currency}</p>
+        <p><strong>المجموع:</strong> ${Number(ord.total).toLocaleString()} ${currency}</p>
         <button onclick="window.print()" style="padding:8px 16px;font-size:14px;">طباعة</button>
       </body></html>
     `);
@@ -1190,7 +1193,7 @@ export default function StorePage() {
               : o
           ),
         },
-        `تم إرسال الطلب ${orderId} إلى ${courierObj?.providerName || "شركة التوصيل"}.`
+        `تم إرسال ${orderId} إلى ${courierObj?.providerName || "شركة التوصيل"}.`
       );
       setDispatchingOrderId(null);
     }, 350);
@@ -1199,7 +1202,7 @@ export default function StorePage() {
   const addNewCountryDestination = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCountryAr.trim()) {
-      notifyFeedback("error", "يرجى إدخال اسم البلد بالعربية.");
+      notifyFeedback("error", "أدخل اسم البلد.");
       return;
     }
     const code =
@@ -1225,7 +1228,7 @@ export default function StorePage() {
         ...store,
         customDestinations: [...(store.customDestinations || []), entry],
       },
-      `تمت إضافة الوجهة "${entry.ar}".`
+      `تمت إضافة "${entry.ar}".`
     );
     setNewCountryAr("");
     setNewCountryFr("");
@@ -1236,7 +1239,7 @@ export default function StorePage() {
   const addNewCourierCompany = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCourierName.trim()) {
-      notifyFeedback("error", "يرجى إدخال اسم شركة التوصيل.");
+      notifyFeedback("error", "أدخل اسم شركة التوصيل.");
       return;
     }
     const createdCourier: CourierCompany = {
@@ -1254,7 +1257,7 @@ export default function StorePage() {
         courier: nextList[0],
         couriers: nextList,
       },
-      `تمت إضافة شركة التوصيل "${createdCourier.providerName}".`
+      `تمت إضافة "${createdCourier.providerName}".`
     );
     setNewCourierName("");
     setNewCourierApiUrl("");
@@ -1288,7 +1291,7 @@ export default function StorePage() {
     a.download = "store-orders.csv";
     a.click();
     URL.revokeObjectURL(url);
-    notifyFeedback("success", "تم تصدير ملف CSV للطلبات.");
+    notifyFeedback("success", "تم تصدير CSV.");
   };
 
   const categories = useMemo(() => {
@@ -1358,10 +1361,7 @@ export default function StorePage() {
     if (!editingProductDraft) return;
     const numericPrice = Number(editingProductDraft.price);
     if (!editingProductDraft.name.trim() || !numericPrice || numericPrice <= 0) {
-      notifyFeedback(
-        "error",
-        "يرجى إدخال اسم المنتج وسعر صحيح أكبر من الصفر."
-      );
+      notifyFeedback("error", "أدخل اسم المنتج وسعراً صحيحاً.");
       return;
     }
 
@@ -1381,7 +1381,7 @@ export default function StorePage() {
       badge: (editingProductDraft.badge || "").trim() || undefined,
       description:
         (editingProductDraft.description || "").trim() ||
-        "منتج مختار بجودة جيدة وخيار الدفع عند الاستلام.",
+        "منتج مختار بجودة جيدة والدفع عند الاستلام.",
       images: validImgs,
       colors: Array.isArray(editingProductDraft.colors)
         ? editingProductDraft.colors
@@ -1398,7 +1398,7 @@ export default function StorePage() {
           p.id === updatedProduct.id ? updatedProduct : p
         ),
       },
-      `✓ تم حفظ تعديلات المنتج "${updatedProduct.name}" (${updatedProduct.price.toLocaleString()} ${currency}).`
+      `✓ تم حفظ "${updatedProduct.name}".`
     );
 
     setEditingProductId(null);
@@ -1439,10 +1439,7 @@ export default function StorePage() {
         onLoaded(compressedUrl);
       })
       .catch(() => {
-        notifyFeedback(
-          "error",
-          "تعذر قراءة الصورة المختارة؛ يرجى تجربة ملف صورة آخر."
-        );
+        notifyFeedback("error", "تعذر قراءة الصورة المختارة.");
       });
     e.target.value = "";
   };
@@ -1462,10 +1459,7 @@ export default function StorePage() {
           accepted.push(compressed);
         }
       } catch {
-        notifyFeedback(
-          "error",
-          `تعذر تحميل الصورة "${file.name}"؛ تم تجاهل الملف التالف.`
-        );
+        notifyFeedback("error", `تعذر تحميل "${file.name}".`);
       }
     }
 
@@ -1475,7 +1469,7 @@ export default function StorePage() {
       onAppendValidUrls(accepted);
       notifyFeedback(
         "success",
-        `تمت إضافة ${accepted.length === 1 ? "الصورة" : `${accepted.length} صور`} بنجاح إلى المنتج.`
+        `تمت إضافة ${accepted.length === 1 ? "الصورة" : `${accepted.length} صور`}.`
       );
     }
   };
@@ -1487,25 +1481,19 @@ export default function StorePage() {
   ) => {
     const normalized = sanitizeImageSrc(rawUrl, "");
     if (!normalized) {
-      notifyFeedback(
-        "error",
-        "الرابط غير صالح؛ أدخل رابط صورة يبدأ بـ https:// أو http:// أو ارفع ملف صورة."
-      );
+      notifyFeedback("error", "أدخل رابط صورة صحيح يبدأ بـ https:// أو http://");
       return;
     }
     onAddValidUrl(normalized);
     clearInput();
-    notifyFeedback("success", "تمت إضافة رابط الصورة إلى صور المنتج.");
+    notifyFeedback("success", "تمت إضافة الرابط.");
   };
 
   const saveNewProductFromAdmin = (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = Number(newPrice);
     if (!newName.trim() || !numericPrice || numericPrice <= 0) {
-      notifyFeedback(
-        "error",
-        "خطأ: يرجى إدخال اسم المنتج وسعر صحيح أكبر من الصفر."
-      );
+      notifyFeedback("error", "أدخل اسم المنتج وسعراً صحيحاً.");
       return;
     }
     const oldP = Number(newOldPrice);
@@ -1543,8 +1531,7 @@ export default function StorePage() {
       ...(oldP > numericPrice ? { oldPrice: oldP } : {}),
       badge: newBadge.trim() || undefined,
       description:
-        newDesc.trim() ||
-        "منتج مختار بجودة جيدة وخيار الدفع عند الاستلام.",
+        newDesc.trim() || "منتج مختار بجودة جيدة والدفع عند الاستلام.",
       images: combinedNewImages,
       colors: finalColors,
       sizes: finalSizes,
@@ -1553,7 +1540,7 @@ export default function StorePage() {
 
     persistStore(
       { ...store, products: [payload, ...(store.products || [])] },
-      `تمت إضافة المنتج "${payload.name}" بنجاح.`
+      `تمت إضافة "${payload.name}".`
     );
     resetNewProductForm();
   };
@@ -2409,7 +2396,7 @@ export default function StorePage() {
                     ...store,
                     settings: { ...store.settings, storeLanguage: nextLang },
                   },
-                  `تم تغيير لغة المتجر إلى "${nextLang.toUpperCase()}".`
+                  `اللغة: ${nextLang.toUpperCase()}`
                 );
               }}
               className="st-btn"
@@ -2722,7 +2709,7 @@ export default function StorePage() {
                   padding: 24,
                   display: "flex",
                   flexDirection: "column",
-                  gap: 13,
+                  gap: 12,
                   alignSelf: "start",
                 }}
               >
@@ -2934,7 +2921,7 @@ export default function StorePage() {
                   onClick={() => setCheckoutFromCart(false)}
                   className="st-btn primary st-buy-pulse"
                 >
-                  {t.confirmPurchase}
+                  {orderNowLabel}
                 </button>
 
                 <button
@@ -2943,7 +2930,7 @@ export default function StorePage() {
                   className="st-btn whatsapp"
                 >
                   <WhatsAppIcon size={17} />
-                  <span>{t.orderViaWhatsapp}</span>
+                  <span>WhatsApp</span>
                 </button>
               </form>
             </div>
@@ -2972,7 +2959,7 @@ export default function StorePage() {
                 className="st-btn primary"
                 style={{ flex: 1.3 }}
               >
-                {t.buyNow} · {orderTotal.toLocaleString()} {currency}
+                {orderNowLabel}
               </button>
             </div>
           </section>
@@ -3033,7 +3020,7 @@ export default function StorePage() {
                     }}
                     className="st-hero-cta"
                   >
-                    ✦ تصفح المنتجات
+                    ✦ {buyLabel}
                   </button>
                 </div>
 
@@ -3222,7 +3209,7 @@ export default function StorePage() {
                         type="button"
                         className="st-btn primary st-buy-pulse"
                       >
-                        {t.buyNow}
+                        {buyLabel}
                       </button>
                     </div>
                   </article>
@@ -3314,7 +3301,7 @@ export default function StorePage() {
                           type="button"
                           onClick={() => {
                             setCart((prev) => prev.filter((_, i) => i !== idx));
-                            notifyFeedback("success", "تم حذف العنصر من السلة.");
+                            notifyFeedback("success", "تم الحذف.");
                           }}
                           className="st-opt"
                           style={{ color: "#dc2626" }}
@@ -3366,7 +3353,7 @@ export default function StorePage() {
                   onClick={() => setCheckoutFromCart(true)}
                   className="st-btn primary st-buy-pulse"
                 >
-                  {t.checkoutCart}
+                  {orderNowLabel}
                 </button>
               </form>
             )}
@@ -3381,7 +3368,7 @@ export default function StorePage() {
               🔒 قفل لوحة الإدارة
             </h3>
             <p style={{ margin: "0 0 16px", fontSize: 13, color: "#64748b" }}>
-              أدخل رمز المرور للوصول إلى إعدادات المتجر والطلبات.
+              أدخل رمز المرور.
             </p>
             <input
               type="password"
@@ -3398,9 +3385,9 @@ export default function StorePage() {
                 onClick={() => {
                   if (pinInput.trim() === (policies.adminPin || "").trim()) {
                     setAdminUnlocked(true);
-                    notifyFeedback("success", "تم فتح لوحة الإدارة.");
+                    notifyFeedback("success", "تم الدخول.");
                   } else {
-                    notifyFeedback("error", "رمز المرور غير صحيح.");
+                    notifyFeedback("error", "رمز غير صحيح.");
                   }
                 }}
                 className="st-btn primary"
@@ -3443,8 +3430,7 @@ export default function StorePage() {
                     إعدادات المتجر والإدارة
                   </h2>
                   <span style={{ fontSize: 12.5, color: "#64748b" }}>
-                    الثيم الحالي: {activeTheme.labelAr} · إجمالي المبيعات:{" "}
-                    {totalSales.toLocaleString()} {currency} · الطلبات المحددة:{" "}
+                    المبيعات: {totalSales.toLocaleString()} {currency} · الطلبات:{" "}
                     {filteredOrdersByRange.length}
                   </span>
                 </div>
@@ -3556,7 +3542,7 @@ export default function StorePage() {
                             color: activeTheme.accentDark,
                           }}
                         >
-                          📞 إضافة طلب جديد مباشرة (عند اتصال العميل هاتفياً)
+                          📞 إضافة طلب هاتفي سريع
                         </strong>
 
                         <div
@@ -3717,7 +3703,7 @@ export default function StorePage() {
                         </div>
 
                         <button type="submit" className="st-btn primary">
-                          + حفظ ورفع الطلب الهاتفي فوراً
+                          + حفظ الطلب
                         </button>
                       </form>
 
@@ -3747,8 +3733,7 @@ export default function StorePage() {
                                 color: activeTheme.accentDark,
                               }}
                             >
-                              ✏️ تعديل الطلب {editingOrderId} (البيانات +
-                              المنتجات + السعر)
+                              ✏️ تعديل الطلب {editingOrderId}
                             </strong>
                             <button
                               type="button"
@@ -3915,7 +3900,7 @@ export default function StorePage() {
                             }}
                           >
                             <label style={{ fontSize: 12, fontWeight: 700 }}>
-                              سعر التوصيل ({currency}):
+                              التوصيل ({currency}):
                               <input
                                 type="number"
                                 min={0}
@@ -3937,7 +3922,7 @@ export default function StorePage() {
                               />
                             </label>
                             <label style={{ fontSize: 12, fontWeight: 700 }}>
-                              السعر الإجمالي النهائي ({currency}):
+                              الإجمالي ({currency}):
                               <input
                                 type="number"
                                 min={0}
@@ -3956,7 +3941,7 @@ export default function StorePage() {
                           </div>
 
                           <button type="submit" className="st-btn primary">
-                            ✓ حفظ تعديلات الطلب والسعر
+                            ✓ حفظ التعديل
                           </button>
                         </form>
                       )}
@@ -3982,7 +3967,7 @@ export default function StorePage() {
                           }}
                         >
                           <strong style={{ fontSize: 13.5 }}>
-                            📊 حساب الطرود والمنتجات:
+                            📊 إحصائيات الطلبات والمخزون:
                           </strong>
                           <div
                             style={{
@@ -3993,9 +3978,9 @@ export default function StorePage() {
                           >
                             {(
                               [
-                                ["7d", "آخر 7 أيام"],
-                                ["15d", "آخر 15 يوماً"],
-                                ["all", "كل الفترة"],
+                                ["7d", "7 أيام"],
+                                ["15d", "15 يوماً"],
+                                ["all", "الكل"],
                               ] as const
                             ).map(([rk, rLabel]) => (
                               <button
@@ -4020,7 +4005,7 @@ export default function StorePage() {
                                 color: "#ffffff",
                               }}
                             >
-                              📥 تصدير CSV
+                              📥 CSV
                             </button>
                           </div>
                         </div>
@@ -4034,7 +4019,7 @@ export default function StorePage() {
                                 fontWeight: 700,
                               }}
                             >
-                              📥 الطرود الداخلة (الطلبات)
+                              📥 الطلبات
                             </div>
                             <div
                               style={{
@@ -4044,7 +4029,7 @@ export default function StorePage() {
                                 marginTop: 4,
                               }}
                             >
-                              {periodStats.incomingOrdersCount} طلب
+                              {periodStats.incomingOrdersCount}
                             </div>
                             <div
                               style={{
@@ -4053,7 +4038,7 @@ export default function StorePage() {
                                 marginTop: 2,
                               }}
                             >
-                              إجمالي القطع: {periodStats.incomingParcelsQty}
+                              القطع: {periodStats.incomingParcelsQty}
                             </div>
                           </div>
 
@@ -4065,7 +4050,7 @@ export default function StorePage() {
                                 fontWeight: 700,
                               }}
                             >
-                              📤 الطرود الخارجة (المرسلة)
+                              📤 المرسلة
                             </div>
                             <div
                               style={{
@@ -4075,7 +4060,7 @@ export default function StorePage() {
                                 marginTop: 4,
                               }}
                             >
-                              {periodStats.outgoingOrdersCount} طرد
+                              {periodStats.outgoingOrdersCount}
                             </div>
                             <div
                               style={{
@@ -4124,7 +4109,7 @@ export default function StorePage() {
                                 marginTop: 3,
                               }}
                             >
-                              قيمة الفترة:{" "}
+                              القيمة:{" "}
                               {periodStats.activeRevenue.toLocaleString()}{" "}
                               {currency}
                             </div>
@@ -4138,7 +4123,7 @@ export default function StorePage() {
                                 fontWeight: 700,
                               }}
                             >
-                              🛍️ حساب المنتجات والمخزون
+                              🛍️ المخزون
                             </div>
                             <div
                               style={{
@@ -4159,7 +4144,6 @@ export default function StorePage() {
                                 marginTop: 3,
                               }}
                             >
-                              قيمة المخزون:{" "}
                               {periodStats.stockValue.toLocaleString()}{" "}
                               {currency}
                             </div>
@@ -4175,21 +4159,12 @@ export default function StorePage() {
                           alignItems: "center",
                         }}
                       >
-                        <span
-                          style={{
-                            fontSize: 12,
-                            fontWeight: 700,
-                            color: "#475569",
-                          }}
-                        >
-                          تصفية:
-                        </span>
                         {(
                           [
                             ["all", "الكل"],
-                            ["pending", "⏳ قيد الانتظار"],
+                            ["pending", "⏳ انتظار"],
                             ["confirmed", "✓ مؤكد"],
-                            ["dispatched", "🚚 مرسل للشركة"],
+                            ["dispatched", "🚚 مرسل"],
                             ["phone", "📞 هاتف"],
                             ["cancelled", "✕ ملغى"],
                           ] as const
@@ -4207,12 +4182,11 @@ export default function StorePage() {
                       </div>
 
                       <div className="st-legend-bar">
-                        <span style={{ color: "#475569" }}>دليل الألوان:</span>
                         <span
                           className="st-badge-pill"
                           style={{ background: "#fef3c7", color: "#92400e" }}
                         >
-                          ⏳ قيد الانتظار
+                          ⏳ انتظار
                         </span>
                         <span
                           className="st-badge-pill"
@@ -4230,13 +4204,13 @@ export default function StorePage() {
                           className="st-badge-pill"
                           style={{ background: "#dbeafe", color: "#1e40af" }}
                         >
-                          🚚 مرسل لشركة التوصيل
+                          🚚 مرسل
                         </span>
                       </div>
 
                       {!visibleOrders.length ? (
                         <p style={{ color: "#64748b", fontSize: 13.5 }}>
-                          لا توجد طلبات مطابقة للتصفية الحالية.
+                          لا توجد طلبات.
                         </p>
                       ) : (
                         visibleOrders.map((ord) => {
@@ -4259,7 +4233,7 @@ export default function StorePage() {
                                     bg: "#fef3c7",
                                     color: "#92400e",
                                     border: "#fcd34d",
-                                    label: "⏳ قيد الانتظار",
+                                    label: "⏳ انتظار",
                                   };
 
                           return (
@@ -4326,7 +4300,7 @@ export default function StorePage() {
                                           color: "#ffffff",
                                         }}
                                       >
-                                        🚚 مرسل: {ord.dispatchedCourier}
+                                        🚚 {ord.dispatchedCourier}
                                         {ord.trackingCode
                                           ? ` (${ord.trackingCode})`
                                           : ""}
@@ -4416,8 +4390,8 @@ export default function StorePage() {
                                     }}
                                   >
                                     {dispatchingOrderId === ord.id
-                                      ? "⏳ جارٍ الإرسال..."
-                                      : "🚚 إرسال للشركة"}
+                                      ? "⏳..."
+                                      : "🚚 إرسال"}
                                   </button>
 
                                   <select
@@ -4434,7 +4408,7 @@ export default function StorePage() {
                                               : o
                                           ),
                                         },
-                                        `تم تحديث حالة الطلب ${ord.id} إلى "${nextStatus}".`
+                                        `حالة ${ord.id}: ${nextStatus}`
                                       );
                                     }}
                                     className="st-field"
@@ -4447,11 +4421,9 @@ export default function StorePage() {
                                       fontWeight: 700,
                                     }}
                                   >
-                                    <option value="pending">
-                                      ⏳ قيد الانتظار
-                                    </option>
-                                    <option value="confirmed">✓ تأكيد</option>
-                                    <option value="cancelled">✕ إلغاء</option>
+                                    <option value="pending">⏳ انتظار</option>
+                                    <option value="confirmed">✓ مؤكد</option>
+                                    <option value="cancelled">✕ ملغى</option>
                                   </select>
 
                                   <button
@@ -4464,7 +4436,7 @@ export default function StorePage() {
                                             (o) => o.id !== ord.id
                                           ),
                                         },
-                                        `تم حذف الطلب ${ord.id}.`
+                                        `تم حذف ${ord.id}.`
                                       )
                                     }
                                     className="st-opt"
@@ -4474,7 +4446,7 @@ export default function StorePage() {
                                       color: "#dc2626",
                                     }}
                                   >
-                                    🗑️ حذف
+                                    🗑️
                                   </button>
                                 </div>
                               </div>
@@ -4493,7 +4465,7 @@ export default function StorePage() {
                                     ),
                                   });
                                 }}
-                                placeholder="📝 ملاحظة داخلية للطلب (مثل: تم الاتصال وتأكيد المقاس)..."
+                                placeholder="ملاحظة..."
                                 className="st-field"
                                 style={{
                                   padding: "6px 10px",
@@ -4543,7 +4515,7 @@ export default function StorePage() {
                                 color: activeTheme.accentDark,
                               }}
                             >
-                              ✏️ تعديل المنتج الحالي: {editingProductDraft.name}
+                              ✏️ تعديل: {editingProductDraft.name}
                             </strong>
                             <button
                               type="button"
@@ -4553,7 +4525,7 @@ export default function StorePage() {
                               }}
                               className="st-opt"
                             >
-                              إلغاء التعديل
+                              إلغاء
                             </button>
                           </div>
 
@@ -4653,7 +4625,7 @@ export default function StorePage() {
                               }}
                             >
                               <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                صور هذا المنتج فقط (
+                                صور المنتج (
                                 {(editingProductDraft.images || []).length}):
                               </span>
                               <button
@@ -4663,7 +4635,7 @@ export default function StorePage() {
                                 }
                                 className="st-opt"
                               >
-                                + رفع صورة لهذا المنتج
+                                + رفع صورة
                               </button>
                               <input
                                 ref={editImagesInputRef}
@@ -4699,7 +4671,7 @@ export default function StorePage() {
                                 onChange={(e) =>
                                   setEditImageUrlDraft(e.target.value)
                                 }
-                                placeholder="إضافة رابط صورة مباشر لهذا المنتج (https://...)"
+                                placeholder="https://..."
                                 className="st-field"
                               />
                               <button
@@ -4729,7 +4701,7 @@ export default function StorePage() {
                                 }
                                 className="st-opt"
                               >
-                                إضافة رابط
+                                إضافة
                               </button>
                             </div>
 
@@ -4760,7 +4732,7 @@ export default function StorePage() {
                                       >
                                         <img
                                           src={safeSrc}
-                                          alt={`صورة ${idx + 1}`}
+                                          alt=""
                                           onError={(e) => {
                                             if (
                                               e.currentTarget.src !==
@@ -4791,7 +4763,7 @@ export default function StorePage() {
                                                 : prev
                                             )
                                           }
-                                          aria-label="حذف الصورة"
+                                          aria-label="حذف"
                                           style={{
                                             position: "absolute",
                                             top: 4,
@@ -4980,12 +4952,12 @@ export default function StorePage() {
                                 description: e.target.value,
                               })
                             }
-                            placeholder="وصف المنتج..."
+                            placeholder="الوصف..."
                             className="st-field"
                           />
 
                           <button type="submit" className="st-btn primary">
-                            ✓ حفظ التعديلات على المنتج
+                            ✓ حفظ
                           </button>
                         </form>
                       )}
@@ -5002,16 +4974,9 @@ export default function StorePage() {
                           gap: 10,
                         }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                          }}
-                        >
-                          <strong style={{ fontSize: 13.5 }}>
-                            + إضافة منتج جديد
-                          </strong>
-                        </div>
+                        <strong style={{ fontSize: 13.5 }}>
+                          + منتج جديد
+                        </strong>
                         <div
                           style={{
                             display: "grid",
@@ -5031,7 +4996,7 @@ export default function StorePage() {
                             type="text"
                             value={newCategory}
                             onChange={(e) => setNewCategory(e.target.value)}
-                            placeholder="الفئة (أحذية / ملابس)"
+                            placeholder="الفئة"
                             className="st-field"
                           />
                           <input
@@ -5074,14 +5039,14 @@ export default function StorePage() {
                             }}
                           >
                             <span style={{ fontSize: 12, fontWeight: 700 }}>
-                              صور المنتج الجديد ({newImagesList.length}):
+                              الصور ({newImagesList.length}):
                             </span>
                             <button
                               type="button"
                               onClick={() => newImagesInputRef.current?.click()}
                               className="st-opt"
                             >
-                              رفع صورة عالية الدقة
+                              رفع صورة
                             </button>
                             <input
                               ref={newImagesInputRef}
@@ -5110,7 +5075,7 @@ export default function StorePage() {
                               onChange={(e) =>
                                 setNewImageUrlDraft(e.target.value)
                               }
-                              placeholder="أو الصق رابط صورة مباشر (https://...)"
+                              placeholder="https://..."
                               className="st-field"
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") {
@@ -5145,7 +5110,7 @@ export default function StorePage() {
                               }
                               className="st-opt"
                             >
-                              إضافة رابط
+                              إضافة
                             </button>
                           </div>
 
@@ -5173,7 +5138,7 @@ export default function StorePage() {
                                 >
                                   <img
                                     src={sanitizeImageSrc(src)}
-                                    alt={`صورة المنتج ${idx + 1}`}
+                                    alt=""
                                     onError={(e) => {
                                       if (
                                         e.currentTarget.src !==
@@ -5197,7 +5162,7 @@ export default function StorePage() {
                                         prev.filter((_, i) => i !== idx)
                                       )
                                     }
-                                    aria-label="حذف الصورة"
+                                    aria-label="حذف"
                                     style={{
                                       position: "absolute",
                                       top: 4,
@@ -5230,7 +5195,7 @@ export default function StorePage() {
                               marginBottom: 5,
                             }}
                           >
-                            الألوان (اكتب مثلاً &quot;أبيض&quot; واضغط Enter):
+                            الألوان:
                           </label>
                           <div className="st-tag-box">
                             {colorsList.map((c) => (
@@ -5244,7 +5209,6 @@ export default function StorePage() {
                                     )
                                   }
                                   className="st-tag-del"
-                                  aria-label={`حذف ${c}`}
                                 >
                                   ×
                                 </button>
@@ -5285,8 +5249,7 @@ export default function StorePage() {
                               marginBottom: 5,
                             }}
                           >
-                            المقاسات (اكتب مثلاً &quot;42&quot; أو &quot;L&quot;
-                            واضغط Enter):
+                            المقاسات:
                           </label>
                           <div className="st-tag-box">
                             {sizesList.map((s) => (
@@ -5300,7 +5263,6 @@ export default function StorePage() {
                                     )
                                   }
                                   className="st-tag-del"
-                                  aria-label={`حذف ${s}`}
                                 >
                                   ×
                                 </button>
@@ -5341,7 +5303,7 @@ export default function StorePage() {
                         />
 
                         <button type="submit" className="st-btn primary">
-                          إضافة المنتج
+                          إضافة
                         </button>
                       </form>
 
@@ -5403,7 +5365,7 @@ export default function StorePage() {
                                 >
                                   {Number(p.price).toLocaleString()} {currency}
                                 </span>{" "}
-                                · المخزون: {p.stock ?? 0}
+                                · {p.stock ?? 0}
                               </div>
                             </div>
                             <div style={{ display: "flex", gap: 6 }}>
@@ -5428,7 +5390,7 @@ export default function StorePage() {
                                         (x) => x.id !== p.id
                                       ),
                                     },
-                                    `تم حذف المنتج "${p.name}".`
+                                    `تم حذف "${p.name}".`
                                   );
                                 }}
                                 className="st-opt"
@@ -5469,7 +5431,7 @@ export default function StorePage() {
                             color: activeTheme.accentDark,
                           }}
                         >
-                          🌍 إضافة بلد / وجهة شحن جديدة من لوحة التحكم
+                          🌍 إضافة وجهة جديدة
                         </strong>
 
                         <div
@@ -5484,7 +5446,7 @@ export default function StorePage() {
                             type="text"
                             value={newCountryAr}
                             onChange={(e) => setNewCountryAr(e.target.value)}
-                            placeholder="اسم البلد بالعربية (مثلاً تونس، قطر) *"
+                            placeholder="الاسم بالعربية *"
                             className="st-field"
                           />
                           <input
@@ -5492,7 +5454,7 @@ export default function StorePage() {
                             dir="ltr"
                             value={newCountryFr}
                             onChange={(e) => setNewCountryFr(e.target.value)}
-                            placeholder="Country name (e.g. Tunisia)"
+                            placeholder="Name (EN/FR)"
                             className="st-field"
                           />
                           <input
@@ -5500,7 +5462,7 @@ export default function StorePage() {
                             dir="ltr"
                             value={newCountryCode}
                             onChange={(e) => setNewCountryCode(e.target.value)}
-                            placeholder="رمز اختياري (مثلاً TN)"
+                            placeholder="Code"
                             className="st-field"
                           />
                           <input
@@ -5510,7 +5472,7 @@ export default function StorePage() {
                             onChange={(e) =>
                               setNewCountryHomePrice(e.target.value)
                             }
-                            placeholder={`سعر المنزل (${currency})`}
+                            placeholder={`منزل (${currency})`}
                             className="st-field"
                           />
                           <input
@@ -5520,7 +5482,7 @@ export default function StorePage() {
                             onChange={(e) =>
                               setNewCountryDeskPrice(e.target.value)
                             }
-                            placeholder={`سعر Stop Desk (${currency})`}
+                            placeholder={`Stop Desk (${currency})`}
                             className="st-field"
                           />
                         </div>
@@ -5531,12 +5493,12 @@ export default function StorePage() {
                           onChange={(e) =>
                             setNewCountryCitiesText(e.target.value)
                           }
-                          placeholder="المدن أو المناطق التابعة مفصولة بفاصلة (مثلاً: تونس العاصمة، صفاقس، سوسة)"
+                          placeholder="المدن مفصولة بفاصلة..."
                           className="st-field"
                         />
 
                         <button type="submit" className="st-btn primary">
-                          + إضافة البلد الجديد وحفظه
+                          + إضافة
                         </button>
                       </form>
 
@@ -5553,7 +5515,7 @@ export default function StorePage() {
                           type="search"
                           value={wilayaSearch}
                           onChange={(e) => setWilayaSearch(e.target.value)}
-                          placeholder="ابحث عن بلد أو ولاية (مثلاً تونس أو 16 أو الجزائر)..."
+                          placeholder="بحث..."
                           className="st-field"
                           style={{ maxWidth: 360 }}
                         />
@@ -5566,12 +5528,12 @@ export default function StorePage() {
                                 wilayaPrices: {},
                                 customDestinations: [],
                               },
-                              "تمت استعادة الأسعار الافتراضية وحذف البلدان المضافة."
+                              "تمت الاستعادة."
                             )
                           }
                           className="st-opt"
                         >
-                          ↺ استعادة الأسعار الافتراضية
+                          ↺ استعادة
                         </button>
                       </div>
 
@@ -5633,7 +5595,7 @@ export default function StorePage() {
                                           },
                                         },
                                       },
-                                      `تم تحديث سعر التوصيل للمنزل في ${w.ar} إلى ${val} ${currency}.`
+                                      `${w.ar}: ${val} ${currency}`
                                     );
                                   }}
                                   className="st-field"
@@ -5663,7 +5625,7 @@ export default function StorePage() {
                                           },
                                         },
                                       },
-                                      `تم تحديث سعر Stop Desk في ${w.ar} إلى ${val} ${currency}.`
+                                      `${w.ar}: ${val} ${currency}`
                                     );
                                   }}
                                   className="st-field"
@@ -5688,7 +5650,7 @@ export default function StorePage() {
                                         ...store,
                                         customDestinations: nextExtras,
                                       },
-                                      `تم حذف البلد "${w.ar}".`
+                                      `تم حذف "${w.ar}".`
                                     );
                                   }}
                                   className="st-opt"
@@ -5720,7 +5682,7 @@ export default function StorePage() {
                             marginBottom: 8,
                           }}
                         >
-                          اختر ثيم الألوان للمتجر:
+                          الثيم:
                         </div>
                         <div
                           style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
@@ -5742,7 +5704,7 @@ export default function StorePage() {
                                         theme: tk,
                                       },
                                     },
-                                    `تم تطبيق ثيم "${th.labelAr}".`
+                                    `الثيم: ${th.labelAr}`
                                   )
                                 }
                                 className="st-opt"
@@ -5816,7 +5778,7 @@ export default function StorePage() {
                             },
                           })
                         }
-                        placeholder="رقم الهاتف العلوي"
+                        placeholder="رقم الهاتف"
                         className="st-field"
                       />
                       <div style={{ display: "flex", gap: 8 }}>
@@ -5833,11 +5795,11 @@ export default function StorePage() {
                               },
                             })
                           }
-                          placeholder="رابط الشعار (Logo)"
+                          placeholder="Logo URL"
                           className="st-field"
                         />
                         <label className="st-opt">
-                          رفع شعار عالي الدقة
+                          رفع شعار
                           <input
                             type="file"
                             accept="image/*"
@@ -5870,11 +5832,11 @@ export default function StorePage() {
                               },
                             })
                           }
-                          placeholder="رابط صورة خلفية الواجهة"
+                          placeholder="Hero URL"
                           className="st-field"
                         />
                         <label className="st-opt">
-                          رفع خلفية عالية الدقة
+                          رفع خلفية
                           <input
                             type="file"
                             accept="image/*"
@@ -5955,12 +5917,7 @@ export default function StorePage() {
                               </div>
                               <div>
                                 <div style={{ fontSize: 15, fontWeight: 800 }}>
-                                  تيك توك · TikTok
-                                </div>
-                                <div
-                                  style={{ fontSize: 11.5, color: "#64748b" }}
-                                >
-                                  بكسل ورمز تتبع إعلانات تيك توك
+                                  TikTok
                                 </div>
                               </div>
                             </div>
@@ -5975,12 +5932,12 @@ export default function StorePage() {
                                   : "#475569",
                               }}
                             >
-                              {ttPixelId.trim() ? "✓ مفعل" : "غير مضبوط"}
+                              {ttPixelId.trim() ? "✓" : "—"}
                             </span>
                           </div>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            معرّف بكسل تيك توك (TikTok Pixel ID):
+                            Pixel ID:
                             <input
                               type="text"
                               dir="ltr"
@@ -6004,7 +5961,7 @@ export default function StorePage() {
                           </label>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            رمز إعلانات تيك توك (TikTok Ads Token):
+                            Access Token:
                             <input
                               type="password"
                               dir="ltr"
@@ -6021,7 +5978,7 @@ export default function StorePage() {
                                   },
                                 })
                               }
-                              placeholder="TikTok Ads Access Token"
+                              placeholder="Token"
                               className="st-field"
                               style={{ marginTop: 4 }}
                             />
@@ -6048,12 +6005,7 @@ export default function StorePage() {
                               </div>
                               <div>
                                 <div style={{ fontSize: 15, fontWeight: 800 }}>
-                                  فيسبوك · Facebook
-                                </div>
-                                <div
-                                  style={{ fontSize: 11.5, color: "#64748b" }}
-                                >
-                                  بكسل ورمز تتبع إعلانات فيسبوك / Meta
+                                  Facebook
                                 </div>
                               </div>
                             </div>
@@ -6068,12 +6020,12 @@ export default function StorePage() {
                                   : "#475569",
                               }}
                             >
-                              {fbPixelId.trim() ? "✓ مفعل" : "غير مضبوط"}
+                              {fbPixelId.trim() ? "✓" : "—"}
                             </span>
                           </div>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            معرّف بكسل فيسبوك (Facebook Pixel ID):
+                            Pixel ID:
                             <input
                               type="text"
                               dir="ltr"
@@ -6097,7 +6049,7 @@ export default function StorePage() {
                           </label>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            رمز إعلانات فيسبوك (Meta Ads Access Token):
+                            Access Token:
                             <input
                               type="password"
                               dir="ltr"
@@ -6114,7 +6066,7 @@ export default function StorePage() {
                                   },
                                 })
                               }
-                              placeholder="EAAxxxxxxxx..."
+                              placeholder="EAA..."
                               className="st-field"
                               style={{ marginTop: 4 }}
                             />
@@ -6141,12 +6093,7 @@ export default function StorePage() {
                               </div>
                               <div>
                                 <div style={{ fontSize: 15, fontWeight: 800 }}>
-                                  واتساب · WhatsApp
-                                </div>
-                                <div
-                                  style={{ fontSize: 11.5, color: "#64748b" }}
-                                >
-                                  رقم استقبال الطلبات الفورية عبر واتساب
+                                  WhatsApp
                                 </div>
                               </div>
                             </div>
@@ -6161,14 +6108,12 @@ export default function StorePage() {
                                   : "#475569",
                               }}
                             >
-                              {marketing.whatsappNumber.trim()
-                                ? "✓ جاهز"
-                                : "غير مضبوط"}
+                              {marketing.whatsappNumber.trim() ? "✓" : "—"}
                             </span>
                           </div>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            رقم واتساب المتجر (مع رمز البلد):
+                            رقم واتساب:
                             <input
                               type="text"
                               dir="ltr"
@@ -6230,7 +6175,7 @@ export default function StorePage() {
                               })
                             }
                           />
-                          <span>تفعيل صوت التنبيه عند وصول طلب جديد</span>
+                          <span>صوت التنبيه</span>
                         </label>
 
                         <button
@@ -6238,7 +6183,7 @@ export default function StorePage() {
                           onClick={playOrderAlertSound}
                           className="st-opt"
                         >
-                          🔔 تجربة صوت الطلب الجديد
+                          🔔 تجربة
                         </button>
                       </div>
                     </div>
@@ -6252,23 +6197,9 @@ export default function StorePage() {
                         gap: 14,
                       }}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          flexWrap: "wrap",
-                          justifyContent: "space-between",
-                          alignItems: "center",
-                          gap: 8,
-                        }}
-                      >
-                        <strong style={{ fontSize: 14 }}>
-                          🚚 شركات التوصيل ({couriersList.length} شركة)
-                        </strong>
-                        <span style={{ fontSize: 12, color: "#64748b" }}>
-                          يمكنك ربط أكثر من شركة توصيل والإرسال لأي شركة مباشرة
-                          من الطلبات
-                        </span>
-                      </div>
+                      <strong style={{ fontSize: 14 }}>
+                        🚚 شركات التوصيل ({couriersList.length})
+                      </strong>
 
                       {couriersList.map((cItem, cIdx) => (
                         <div
@@ -6295,9 +6226,7 @@ export default function StorePage() {
                             }}
                           >
                             <strong style={{ fontSize: 13 }}>
-                              {cIdx === 0
-                                ? `⭐ الشركة الافتراضية: ${cItem.providerName}`
-                                : `🏢 شركة: ${cItem.providerName}`}
+                              {cItem.providerName}
                             </strong>
                             <div style={{ display: "flex", gap: 6 }}>
                               {cIdx > 0 && (
@@ -6316,12 +6245,12 @@ export default function StorePage() {
                                         courier: reordered[0],
                                         couriers: reordered,
                                       },
-                                      `تم جعل "${cItem.providerName}" الشركة الافتراضية.`
+                                      `الافتراضية: ${cItem.providerName}`
                                     );
                                   }}
                                   className="st-opt"
                                 >
-                                  جعلها افتراضية
+                                  افتراضية
                                 </button>
                               )}
                               {couriersList.length > 1 && (
@@ -6337,7 +6266,7 @@ export default function StorePage() {
                                         courier: remaining[0],
                                         couriers: remaining,
                                       },
-                                      `تم حذف شركة "${cItem.providerName}".`
+                                      `تم حذف "${cItem.providerName}".`
                                     );
                                   }}
                                   className="st-opt"
@@ -6372,7 +6301,7 @@ export default function StorePage() {
                                   couriers: updated,
                                 });
                               }}
-                              placeholder="اسم شركة التوصيل"
+                              placeholder="اسم الشركة"
                               className="st-field"
                             />
                             <input
@@ -6448,9 +6377,7 @@ export default function StorePage() {
                           gap: 8,
                         }}
                       >
-                        <strong style={{ fontSize: 13 }}>
-                          + إضافة شركة توصيل جديدة
-                        </strong>
+                        <strong style={{ fontSize: 13 }}>+ شركة توصيل</strong>
                         <div
                           style={{
                             display: "grid",
@@ -6463,7 +6390,7 @@ export default function StorePage() {
                             type="text"
                             value={newCourierName}
                             onChange={(e) => setNewCourierName(e.target.value)}
-                            placeholder="اسم الشركة (مثلاً Noest / Anderson) *"
+                            placeholder="اسم الشركة *"
                             className="st-field"
                           />
                           <input
@@ -6473,7 +6400,7 @@ export default function StorePage() {
                             onChange={(e) =>
                               setNewCourierApiUrl(e.target.value)
                             }
-                            placeholder="رابط API (اختياري)"
+                            placeholder="API URL"
                             className="st-field"
                           />
                           <input
@@ -6481,7 +6408,7 @@ export default function StorePage() {
                             dir="ltr"
                             value={newCourierApiId}
                             onChange={(e) => setNewCourierApiId(e.target.value)}
-                            placeholder="API ID (اختياري)"
+                            placeholder="API ID"
                             className="st-field"
                           />
                           <input
@@ -6491,7 +6418,7 @@ export default function StorePage() {
                             onChange={(e) =>
                               setNewCourierApiToken(e.target.value)
                             }
-                            placeholder="API Token (اختياري)"
+                            placeholder="API Token"
                             className="st-field"
                           />
                         </div>
@@ -6500,12 +6427,12 @@ export default function StorePage() {
                           className="st-btn"
                           style={{ alignSelf: "flex-start" }}
                         >
-                          + إضافة الشركة
+                          + إضافة
                         </button>
                       </form>
 
                       <strong style={{ fontSize: 14, marginTop: 4 }}>
-                        🛡️ السياسات وأكواد الخصم
+                        🛡️ السياسات والخصم
                       </strong>
 
                       <input
@@ -6523,7 +6450,7 @@ export default function StorePage() {
                             },
                           })
                         }
-                        placeholder="ملاحظة الشحن والتوصيل"
+                        placeholder="ملاحظة التوصيل"
                         className="st-field"
                       />
                       <input
@@ -6541,7 +6468,7 @@ export default function StorePage() {
                             },
                           })
                         }
-                        placeholder="سياسة الاستبدال والاسترجاع"
+                        placeholder="سياسة الاسترجاع"
                         className="st-field"
                       />
                       <textarea
@@ -6589,7 +6516,7 @@ export default function StorePage() {
                               },
                             })
                           }
-                          placeholder={`حد الشحن المجاني (${currency})`}
+                          placeholder={`شحن مجاني (${currency})`}
                           className="st-field"
                         />
                         <input
@@ -6608,7 +6535,7 @@ export default function StorePage() {
                               },
                             })
                           }
-                          placeholder="كود الخصم (مثال: ELITE10)"
+                          placeholder="كود الخصم"
                           className="st-field"
                         />
                         <input
@@ -6631,7 +6558,7 @@ export default function StorePage() {
                               },
                             })
                           }
-                          placeholder="نسبة الخصم %"
+                          placeholder="الخصم %"
                           className="st-field"
                         />
                       </div>
@@ -6669,7 +6596,7 @@ export default function StorePage() {
                               })
                             }
                           />
-                          <span>الدفع عند الاستلام (COD)</span>
+                          <span>الدفع عند الاستلام</span>
                         </label>
                         <label
                           style={{
@@ -6696,7 +6623,7 @@ export default function StorePage() {
                               })
                             }
                           />
-                          <span>إيقاف الطلبات مؤقتاً</span>
+                          <span>إيقاف الطلبات</span>
                         </label>
                       </div>
                     </div>
@@ -6719,13 +6646,13 @@ export default function StorePage() {
                               if (!Array.isArray(parsed.products)) {
                                 notifyFeedback(
                                   "error",
-                                  "JSON غير صالح: products مفقود."
+                                  "JSON غير صالح."
                                 );
                                 return;
                               }
                               persistStore(
                                 normalizeStore(parsed),
-                                "تم استيراد وحفظ JSON بنجاح."
+                                "تم حفظ JSON."
                               );
                             } catch {
                               notifyFeedback("error", "صيغة JSON غير صحيحة.");
@@ -6733,14 +6660,14 @@ export default function StorePage() {
                           }}
                           className="st-btn primary"
                         >
-                          استيراد وحفظ JSON
+                          حفظ JSON
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             persistStore(
                               INITIAL_STORE,
-                              "تمت إعادة ضبط المصنع بنجاح."
+                              "تمت إعادة الضبط."
                             );
                             resetNewProductForm();
                             setEditingProductId(null);
@@ -6873,7 +6800,7 @@ export default function StorePage() {
             >
               <p style={{ margin: 0 }}>
                 {policies.privacyPolicy ||
-                  "نحترم خصوصيتك ولا نستخدم بياناتك الشخصية إلا لمعالجة وتأكيد وشحن طلبك."}
+                  "نستخدم بياناتك لمعالجة وتأكيد وشحن طلبك فقط."}
               </p>
               {policies.shippingNote && (
                 <p style={{ margin: 0 }}>🚚 {policies.shippingNote}</p>
