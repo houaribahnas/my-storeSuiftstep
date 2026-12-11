@@ -2195,9 +2195,10 @@ if (ctx) {
     }
     const oldP = Number(newOldPrice);
     const parsedImages = newImagesText
-      .split(/[\n,]+/)
-      .map((u) => u.trim())
-      .filter(Boolean);
+  .split(/\r?\n|,(?!\s*data:image\/)/)
+  .map((u) => u.trim())
+  .filter(Boolean);
+
 
     const finalColors = [
       ...colorsList,
