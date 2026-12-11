@@ -35,6 +35,13 @@ interface FeedbackCard {
   message: string;
 }
 
+const CALL_TIME_OPTIONS = [
+  "في أي وقت مناسب",
+  "صباحاً (08:00 - 12:00)",
+  "ظهراً / بعد الظهر (12:00 - 17:00)",
+  "مساءً (17:00 - 21:00)",
+] as const;
+
 function WhatsAppIcon({ size = 18 }: { size?: number }) {
   return (
     <svg
@@ -282,6 +289,7 @@ export default function StorePage() {
 
   const [buyerName, setBuyerName] = useState<string>("");
   const [buyerPhone, setBuyerPhone] = useState<string>("");
+  const [contactTime, setContactTime] = useState<string>(CALL_TIME_OPTIONS[0]);
   const [buyerWilaya, setBuyerWilaya] = useState<string>("16");
   const [buyerCommune, setBuyerCommune] = useState<string>("الجزائر الوسطى");
   const [deliveryType, setDeliveryType] = useState<"home" | "stopdesk">("home");
@@ -460,11 +468,17 @@ export default function StorePage() {
   const isRtl = lang === "ar";
   const t = I18N[lang] || I18N.ar;
 
-  // كلمة واحدة واضحة ومباشرة لزر الشراء والطلب دون تكرار
+  // نص واحد واضح ومباشر لزر الشراء والطلب دون تكرار
   const buyLabel =
     lang === "fr" ? "Acheter" : lang === "en" ? "Buy" : "الشراء الآن";
   const orderNowLabel =
     lang === "fr" ? "Commander" : lang === "en" ? "Order" : "اطلب الآن";
+  const contactTimeLabel =
+    lang === "fr"
+      ? "Moment d'appel idéal"
+      : lang === "en"
+        ? "Best time to call"
+        : "الوقت المناسب للاتصال بالزبون";
 
   const currency = store.settings?.currency || "د.ج";
   const activeTheme = THEMES[store.settings?.theme || "royal"] || THEMES.royal;
@@ -789,6 +803,7 @@ export default function StorePage() {
       createdAt: new Date().toISOString(),
       status: "pending",
       source: "web",
+      adminNote: `${contactTimeLabel}: ${contactTime}`,
       customer: {
         name: buyerName.trim(),
         phone: buyerPhone.trim(),
@@ -831,6 +846,7 @@ export default function StorePage() {
     setConfirmedOrder(created);
     setBuyerName("");
     setBuyerPhone("");
+    setContactTime(CALL_TIME_OPTIONS[0]);
     setPromoInput("");
     setAppliedPromoCode("");
     setPromoMessage("");
@@ -857,6 +873,7 @@ export default function StorePage() {
         : "• منتجات السلة",
       buyerName.trim() ? `• ${buyerName.trim()}` : "",
       buyerPhone.trim() ? `• ${buyerPhone.trim()}` : "",
+      `• ${contactTimeLabel}: ${contactTime}`,
       `• ${destinationsMap[buyerWilaya] ? formatWilayaOption(destinationsMap[buyerWilaya]) : buyerWilaya}${buyerCommune ? ` - ${buyerCommune}` : ""}`,
       `• ${deliveryType === "home" ? t.homeDelivery : t.stopDesk}`,
       `• ${orderTotal.toLocaleString()} ${currency}`,
@@ -867,6 +884,24 @@ export default function StorePage() {
       : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
+
+  const renderContactTimeField = () => (
+    <label style={{ fontSize: 12.5, fontWeight: 700 }}>
+      {contactTimeLabel}:
+      <select
+        value={contactTime}
+        onChange={(e) => setContactTime(e.target.value)}
+        className="st-field"
+        style={{ marginTop: 4 }}
+      >
+        {CALL_TIME_OPTIONS.map((slot) => (
+          <option key={slot} value={slot}>
+            {slot}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   const renderFreeShippingBanner = (subtotalAmount: number) => {
     const threshold = Number(policies.freeShippingThreshold || 0);
@@ -2890,7 +2925,7 @@ export default function StorePage() {
                   placeholder={t.phone}
                   className="st-field"
                 />
-
+                {renderContactTimeField()}
                 {renderWilayaAndCommuneSelector()}
                 {renderPromoField()}
 
@@ -3398,6 +3433,7 @@ export default function StorePage() {
                   placeholder={t.phone}
                   className="st-field"
                 />
+                {renderContactTimeField()}
                 {renderWilayaAndCommuneSelector()}
                 {renderPromoField()}
                 <button
@@ -4517,7 +4553,7 @@ export default function StorePage() {
                                     ),
                                   });
                                 }}
-                                placeholder="ملاحظة..."
+                                placeholder="ملاحظة / وقت الاتصال..."
                                 className="st-field"
                                 style={{
                                   padding: "6px 10px",
@@ -6856,6 +6892,11 @@ export default function StorePage() {
                 <strong>الزبون:</strong> {confirmedOrder.customer.name} (
                 {confirmedOrder.customer.phone})
               </div>
+              {confirmedOrder.adminNote && (
+                <div>
+                  <strong>وقت الاتصال:</strong> {confirmedOrder.adminNote}
+                </div>
+              )}
               <div>
                 <strong>الوجهة:</strong> {confirmedOrder.customer.wilaya}
                 {confirmedOrder.customer.commune
