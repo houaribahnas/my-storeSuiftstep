@@ -1,5 +1,4 @@
 "use client";
-
 import React, { useEffect, useMemo, useRef, useState } from "react";
 
 type LangCode = "ar" | "fr" | "en";
@@ -2251,16 +2250,23 @@ export default function HomePage() {
     adminPin: "",
   };
 
-  const filteredOrdersByRange = useMemo(() => {
-    const all = store.orders || [];
-    if (statsRange === "all") return all;
-    const days = statsRange === "7d" ? 7 : 15;
-    const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
-    return all.filter((o) => {
-      const ts = new Date(o.createdAt).getTime();
-      return Number.isNaN(ts) || ts >= cutoff;
-    });
-  }, [store.orders, statsRange]);
+ const [nowMs, setNowMs] = useState<number>(0);
+useEffect(() => {
+  setNowMs(Date.now());
+}, []);
+
+const filteredOrdersByRange = useMemo(() => {
+  const all = Array.isArray(store?.orders) ? store.orders : [];
+  if (statsRange === "all" || !nowMs) return all;
+  const days = statsRange === "7d" ? 7 : 15;
+  const cutoff = nowMs - days * 24 * 60 * 60 * 1000;
+  return all.filter((o) => {
+    const ts = new Date(o?.createdAt ?? 0).getTime();
+    return Number.isNaN(ts) || ts >= cutoff;
+  });
+}, [store?.orders, statsRange, nowMs]);
+
+
 
   const visibleOrders = useMemo(() => {
     return filteredOrdersByRange.filter((o) => {
@@ -7026,3 +7032,4 @@ export default function HomePage() {
     </div>
   );
 }
+
