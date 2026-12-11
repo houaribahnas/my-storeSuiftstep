@@ -1350,12 +1350,19 @@ useEffect(() => {
     if (pref === "whatsapp") return t.contactWhatsapp;
     return t.contactAny;
   };
+  const isAdminUrl =
+  typeof window !== "undefined" &&
+  new URLSearchParams(window.location.search).get("admin") === "elite2026";
+
 
   const handleOpenSettings = () => {
+    if (!isAdminUrl) return;
+
     setAdminNotice("");
     setPinInput("");
     setSettingsOpen(true);
   };
+
 
   const printOrderReceipt = (ord: Order) => {
     if (typeof window === "undefined") return;
@@ -3148,11 +3155,20 @@ const filteredOrdersByRange = useMemo(() => {
                 }}
               >
                 {cartCount}
-              </span>
+              
+          </span>
+          
+
             </button>
 
+           {isAdminUrl && (
+
             <button
+
+
+
               type="button"
+
               onClick={handleOpenSettings}
               className="st-btn dark"
             >
@@ -3168,6 +3184,8 @@ const filteredOrdersByRange = useMemo(() => {
                 {store.orders?.length || 0}
               </span>
             </button>
+            )}
+
           </div>
         </div>
       </header>
