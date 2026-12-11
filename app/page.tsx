@@ -134,7 +134,9 @@ function normalizeStore(raw: unknown): StoreData {
       : rawCouriers[0] || DEFAULT_COURIERS[0];
 
   const couriersList: CourierCompany[] =
-    rawCouriers.length > 0 ? rawCouriers : [primaryCourier, ...DEFAULT_COURIERS.slice(1)];
+    rawCouriers.length > 0
+      ? rawCouriers
+      : [primaryCourier, ...DEFAULT_COURIERS.slice(1)];
 
   const themeCandidate = rawSettings.theme as ThemeKey | undefined;
   const theme: ThemeKey =
@@ -387,6 +389,7 @@ export default function StorePage() {
   const newImagesInputRef = useRef<HTMLInputElement | null>(null);
   const editImagesInputRef = useRef<HTMLInputElement | null>(null);
   const editBoxRef = useRef<HTMLFormElement | null>(null);
+  const orderFormRef = useRef<HTMLFormElement | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const notifyFeedback = (type: "success" | "error", message: string) => {
@@ -582,7 +585,8 @@ export default function StorePage() {
   const cartSubtotal = useMemo(
     () =>
       (cart || []).reduce(
-        (sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1),
+        (sum, item) =>
+          sum + (Number(item.price) || 0) * (Number(item.qty) || 1),
         0
       ),
     [cart]
@@ -609,7 +613,13 @@ export default function StorePage() {
   const orderShipping = useMemo(
     () => getEffectiveShipping(buyerWilaya, deliveryType, orderSubtotal),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [buyerWilaya, deliveryType, orderSubtotal, store.wilayaPrices, policies.freeShippingThreshold]
+    [
+      buyerWilaya,
+      deliveryType,
+      orderSubtotal,
+      store.wilayaPrices,
+      policies.freeShippingThreshold,
+    ]
   );
 
   const orderTotal = useMemo(
@@ -1193,7 +1203,8 @@ export default function StorePage() {
       return;
     }
     const code =
-      newCountryCode.trim().toUpperCase() || `CTR-${Date.now().toString().slice(-4)}`;
+      newCountryCode.trim().toUpperCase() ||
+      `CTR-${Date.now().toString().slice(-4)}`;
     const communes = newCountryCitiesText
       .split(/[,،]+/)
       .map((c) => c.trim())
@@ -1447,7 +1458,7 @@ export default function StorePage() {
     for (const file of files) {
       try {
         const compressed = await fileToCompressedImage(file);
-        if (isValidImageSource(compressed)) {
+        if (compressed) {
           accepted.push(compressed);
         }
       } catch {
@@ -1474,7 +1485,7 @@ export default function StorePage() {
     onAddValidUrl: (cleanUrl: string) => void,
     clearInput: () => void
   ) => {
-    const normalized = normalizeImageUrl(rawUrl);
+    const normalized = sanitizeImageSrc(rawUrl, "");
     if (!normalized) {
       notifyFeedback(
         "error",
@@ -1578,7 +1589,8 @@ export default function StorePage() {
     const incomingOrdersCount = filteredOrdersByRange.length;
     const incomingParcelsQty = filteredOrdersByRange.reduce(
       (sum, o) =>
-        sum + (o.items || []).reduce((s, item) => s + (Number(item.qty) || 1), 0),
+        sum +
+        (o.items || []).reduce((s, item) => s + (Number(item.qty) || 1), 0),
       0
     );
     const outgoingOrders = filteredOrdersByRange.filter((o) =>
@@ -1587,7 +1599,8 @@ export default function StorePage() {
     const outgoingOrdersCount = outgoingOrders.length;
     const outgoingParcelsQty = outgoingOrders.reduce(
       (sum, o) =>
-        sum + (o.items || []).reduce((s, item) => s + (Number(item.qty) || 1), 0),
+        sum +
+        (o.items || []).reduce((s, item) => s + (Number(item.qty) || 1), 0),
       0
     );
     const confirmedCount = filteredOrdersByRange.filter(
@@ -1665,11 +1678,7 @@ export default function StorePage() {
         }
         @keyframes stPulse {
           0%, 100% { transform: scale(1); box-shadow: 0 8px 20px ${activeTheme.accent}3d; }
-          50% { transform: scale(1.02); box-shadow: 0 12px 26px ${activeTheme.accent}5c; }
-        }
-        @keyframes stWordPulse {
-          0%, 100% { opacity: 1; }
-          50% { opacity: 0.72; }
+          50% { transform: scale(1.015); box-shadow: 0 12px 26px ${activeTheme.accent}5c; }
         }
         @keyframes slideFromSideRtl {
           from { transform: translateX(-100%); opacity: 0.7; }
@@ -1683,8 +1692,7 @@ export default function StorePage() {
           from { transform: translateY(18px) scale(0.96); opacity: 0; }
           to { transform: translateY(0) scale(1); opacity: 1; }
         }
-        .st-buy-pulse { animation: stPulse 1.9s infinite ease-in-out; }
-        .st-word-pulse { display: inline-block; animation: stWordPulse 1.6s infinite ease-in-out; }
+        .st-buy-pulse { animation: stPulse 2s infinite ease-in-out; }
 
         .st-toast-card {
           position: fixed;
@@ -1995,10 +2003,33 @@ export default function StorePage() {
           padding: 30px;
           box-shadow: 0 14px 34px rgba(15, 23, 42, 0.05);
         }
+        @media (max-width: 640px) {
+          .st-product-page { padding: 18px 16px 88px; border-radius: 22px; }
+        }
         .st-product-layout {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
           gap: 32px;
+        }
+        .st-mobile-bar {
+          display: none;
+        }
+        @media (max-width: 768px) {
+          .st-mobile-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            z-index: 40;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(12px);
+            border-top: 1px solid #e2e8f0;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.1);
+          }
         }
 
         .st-field {
@@ -2434,14 +2465,37 @@ export default function StorePage() {
       <main className="st-wrap">
         {activeProduct ? (
           <section className="st-product-page">
-            <button
-              type="button"
-              onClick={() => setActiveProductId(null)}
-              className="st-btn"
-              style={{ marginBottom: 20 }}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: 10,
+                marginBottom: 20,
+              }}
             >
-              {isRtl ? "→" : "←"} {t.backToStore}
-            </button>
+              <button
+                type="button"
+                onClick={() => setActiveProductId(null)}
+                className="st-btn"
+              >
+                {isRtl ? "→" : "←"} {t.backToStore}
+              </button>
+
+              <span
+                style={{
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  color: activeTheme.accent,
+                  background: activeTheme.accentSoft,
+                  padding: "5px 13px",
+                  borderRadius: 999,
+                }}
+              >
+                {activeProduct.category}
+              </span>
+            </div>
 
             <div className="st-product-layout">
               <div>
@@ -2459,7 +2513,7 @@ export default function StorePage() {
                   }}
                   style={{
                     width: "100%",
-                    height: 420,
+                    height: 410,
                     objectFit: "cover",
                     borderRadius: 24,
                     background: "#f1f5f9",
@@ -2506,21 +2560,9 @@ export default function StorePage() {
                 )}
 
                 <div style={{ marginTop: 22 }}>
-                  <span
-                    style={{
-                      fontSize: 12.5,
-                      fontWeight: 700,
-                      color: activeTheme.accent,
-                      background: activeTheme.accentSoft,
-                      padding: "4px 12px",
-                      borderRadius: 999,
-                    }}
-                  >
-                    {activeProduct.category}
-                  </span>
                   <h2
                     style={{
-                      margin: "10px 0 10px",
+                      margin: "0 0 10px",
                       fontSize: 26,
                       fontWeight: 800,
                       lineHeight: 1.3,
@@ -2668,6 +2710,7 @@ export default function StorePage() {
               </div>
 
               <form
+                ref={orderFormRef}
                 onSubmit={(e) => {
                   setCheckoutFromCart(false);
                   submitOrder(e);
@@ -2684,13 +2727,7 @@ export default function StorePage() {
                 }}
               >
                 <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800 }}>
-                  <span
-                    className="st-word-pulse"
-                    style={{ color: activeTheme.accent }}
-                  >
-                    {t.buyNow}
-                  </span>{" "}
-                  — {activeProduct.name}
+                  {activeProduct.name}
                 </h3>
 
                 {activeProduct.colors && activeProduct.colors.length > 0 && (
@@ -2745,51 +2782,60 @@ export default function StorePage() {
                   </div>
                 )}
 
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700 }}>
-                    {t.qty}:
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setProdQty((q) => Math.max(1, q - 1))}
-                    className="st-opt"
-                  >
-                    -
-                  </button>
-                  <strong>{prodQty}</strong>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 10,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700 }}>
+                      {t.qty}:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setProdQty((q) => Math.max(1, q - 1))}
+                      className="st-opt"
+                    >
+                      -
+                    </button>
+                    <strong>{prodQty}</strong>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setProdQty((q) =>
+                          typeof activeProduct.stock === "number" &&
+                          activeProduct.stock > 0
+                            ? Math.min(activeProduct.stock, q + 1)
+                            : q + 1
+                        )
+                      }
+                      className="st-opt"
+                    >
+                      +
+                    </button>
+                  </div>
+
                   <button
                     type="button"
                     onClick={() =>
-                      setProdQty((q) =>
-                        typeof activeProduct.stock === "number" &&
-                        activeProduct.stock > 0
-                          ? Math.min(activeProduct.stock, q + 1)
-                          : q + 1
+                      addProductToCart(
+                        activeProduct,
+                        prodColor,
+                        prodSize,
+                        prodQty
                       )
                     }
-                    className="st-opt"
+                    className="st-btn"
                   >
-                    +
+                    🛒 {t.addToCart}
                   </button>
                 </div>
 
                 {renderFreeShippingBanner(orderSubtotal)}
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    addProductToCart(
-                      activeProduct,
-                      prodColor,
-                      prodSize,
-                      prodQty
-                    )
-                  }
-                  className="st-btn"
-                  style={{ justifyContent: "center" }}
-                >
-                  🛒 {t.addToCart}
-                </button>
 
                 <input
                   type="text"
@@ -2888,8 +2934,7 @@ export default function StorePage() {
                   onClick={() => setCheckoutFromCart(false)}
                   className="st-btn primary st-buy-pulse"
                 >
-                  {t.confirmPurchase} ·{" "}
-                  <span className="st-word-pulse">{t.buyNow}</span>
+                  {t.confirmPurchase}
                 </button>
 
                 <button
@@ -2901,6 +2946,34 @@ export default function StorePage() {
                   <span>{t.orderViaWhatsapp}</span>
                 </button>
               </form>
+            </div>
+
+            <div className="st-mobile-bar">
+              <button
+                type="button"
+                onClick={() =>
+                  addProductToCart(
+                    activeProduct,
+                    prodColor,
+                    prodSize,
+                    prodQty
+                  )
+                }
+                className="st-btn"
+                style={{ flex: 1, justifyContent: "center" }}
+              >
+                🛒 {t.addToCart}
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  orderFormRef.current?.scrollIntoView({ behavior: "smooth" })
+                }
+                className="st-btn primary"
+                style={{ flex: 1.3 }}
+              >
+                {t.buyNow} · {orderTotal.toLocaleString()} {currency}
+              </button>
             </div>
           </section>
         ) : (
@@ -2960,7 +3033,7 @@ export default function StorePage() {
                     }}
                     className="st-hero-cta"
                   >
-                    ✦ تصفح المنتجات الآن
+                    ✦ تصفح المنتجات
                   </button>
                 </div>
 
@@ -3149,7 +3222,7 @@ export default function StorePage() {
                         type="button"
                         className="st-btn primary st-buy-pulse"
                       >
-                        <span className="st-word-pulse">{t.buyNow}</span>
+                        {t.buyNow}
                       </button>
                     </div>
                   </article>
@@ -3293,8 +3366,7 @@ export default function StorePage() {
                   onClick={() => setCheckoutFromCart(true)}
                   className="st-btn primary st-buy-pulse"
                 >
-                  {t.checkoutCart} ·{" "}
-                  <span className="st-word-pulse">{t.buyNow}</span>
+                  {t.checkoutCart}
                 </button>
               </form>
             )}
