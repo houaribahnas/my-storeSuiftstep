@@ -2175,7 +2175,7 @@ if (ctx) {
        
        
       };
-      img.onerror = () => {
+          img.onerror = () => {
         onLoaded(rawUrl);
       };
       img.src = rawUrl;
@@ -2183,7 +2183,38 @@ if (ctx) {
     reader.readAsDataURL(file);
   };
 
-  const saveProductFromAdmin = (e: React.FormEvent) => {
+  const compressDataUrl = (
+    dataUrl: string,
+    maxSize = 900,
+    quality = 0.72
+  ): Promise<string> => {
+    return new Promise((resolve) => {
+      const image = new Image();
+      image.onload = () => {
+        const scale = Math.min(1, maxSize / Math.max(image.width || 1, image.height || 1));
+        const width = Math.max(1, Math.round(image.width * scale));
+        const height = Math.max(1, Math.round(image.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(image, 0, 0, width, height);
+        try {
+          resolve(canvas.toDataURL("image/jpeg", quality));
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      image.onerror = () => resolve(dataUrl);
+      image.src = dataUrl;
+    });
+  };
+
+  const saveProductFromAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = Number(newPrice);
     if (!newName.trim() || !numericPrice || numericPrice <= 0) {
@@ -2194,11 +2225,16 @@ if (ctx) {
       return;
     }
     const oldP = Number(newOldPrice);
-    const parsedImages = newImagesText
-  .split(/\r?\n|,(?!\s*data:image\/)/)
-  .map((u) => u.trim())
-  .filter(Boolean);
+    const rawParsedImages = newImagesText
+      .split(/\r?\n|,(?!\s*data:image\/)/)
+      .map((u) => u.trim())
+      .filter(Boolean);
 
+    const parsedImages = await Promise.all(
+      rawParsedImages.map((src) =>
+        src.startsWith("data:image/") ? compressDataUrl(src) : Promise.resolve(src)
+      )
+    );
 
     const finalColors = [
       ...colorsList,
@@ -2237,24 +2273,33 @@ if (ctx) {
       stock: Math.max(0, Number(newStock) || 0),
     };
 
-    if (editingProductId) {
-      persistStore(
-        {
-          ...store,
-          products: store.products.map((p) =>
-            p.id === editingProductId ? payload : p
-          ),
-        },
-        `تم تحديث المنتج "${payload.name}" وسعره (${numericPrice.toLocaleString()} ${currency}).`
-      );
-    } else {
-      persistStore(
-        { ...store, products: [payload, ...(store.products || [])] },
-        `تمت إضافة المنتج "${payload.name}" بنجاح.`
+    try {
+      if (editingProductId) {
+        persistStore(
+          {
+            ...store,
+            products: store.products.map((p) =>
+              p.id === editingProductId ? payload : p
+            ),
+          },
+          `تم تحديث المنتج "${payload.name}" وسعره (${numericPrice.toLocaleString()} ${currency}).`
+        );
+      } else {
+        persistStore(
+          { ...store, products: [payload, ...(store.products || [])] },
+          `تمت إضافة المنتج "${payload.name}" بنجاح.`
+        );
+      }
+      resetProductForm();
+    } catch (err) {
+      console.error("Error saving product:", err);
+      notifyFeedback(
+        "error",
+        "تعذر حفظ المنتج؛ قد يكون حجم الصورة كبيراً جداً بالنسبة للتخزين."
       );
     }
-    resetProductForm();
   };
+
 
   const filteredWilayasForPrices = useMemo(() => {
     const q = wilayaSearch.trim().toLowerCase();
