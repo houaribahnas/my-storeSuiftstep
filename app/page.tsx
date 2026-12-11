@@ -2149,36 +2149,31 @@ useEffect(() => {
       }
       const img = new Image();
       img.onload = () => {
-        const maxDim = 1800;
-        let targetW = img.width;
-        let targetH = img.height;
-        if (targetW > maxDim || targetH > maxDim) {
-          const ratio = Math.min(maxDim / targetW, maxDim / targetH);
-          targetW = Math.round(targetW * ratio);
-          targetH = Math.round(targetH * ratio);
-        }
-        const canvas = document.createElement("canvas");
-        canvas.width = targetW;
-        canvas.height = targetH;
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.imageSmoothingEnabled = true;
-          ctx.imageSmoothingQuality = "high";
-          ctx.drawImage(img, 0, 0, targetW, targetH);
-          const outMime =
-            file.type === "image/png" ? "image/png" : "image/jpeg";
-          const highQualityUrl =
-            outMime === "image/png"
-              ? canvas.toDataURL("image/png")
-              : canvas.toDataURL("image/jpeg", 0.94);
-          onLoaded(highQualityUrl);
-          notifyFeedback(
-            "success",
-            `✓ تم تحميل الصورة بجودة عالية (${targetW}×${targetH}px).`
-          );
-        } else {
-          onLoaded(rawUrl);
-        }
+        const maxDim = 900;
+let targetW = img.width;
+let targetH = img.height;
+if (targetW > maxDim || targetH > maxDim) {
+  const ratio = Math.min(maxDim / targetW, maxDim / targetH);
+  targetW = Math.round(targetW * ratio);
+  targetH = Math.round(targetH * ratio);
+}
+const canvas = document.createElement("canvas");
+canvas.width = targetW;
+canvas.height = targetH;
+const ctx = canvas.getContext("2d");
+if (ctx) {
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, 0, 0, targetW, targetH);
+  const highQualityUrl = canvas.toDataURL("image/jpeg", 0.72);
+  onLoaded(highQualityUrl);
+  notifyFeedback(
+    "success",
+    `تم تحميل الصورة (${targetW}x${targetH}px).`
+  );
+}
+       
+       
       };
       img.onerror = () => {
         onLoaded(rawUrl);
