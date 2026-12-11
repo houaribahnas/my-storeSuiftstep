@@ -5312,6 +5312,78 @@ const filteredOrdersByRange = useMemo(() => {
                             placeholder="https://..."
                             className="st-field"
                           />
+                          {(() => {
+  const imageItems = newImagesText
+    .split("\n")
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (imageItems.length === 0) return null;
+
+  const handleRemoveImage = (indexToRemove: number) => {
+    const updated = imageItems.filter((_, idx) => idx !== indexToRemove);
+    setNewImagesText(updated.join("\n"));
+  };
+
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        gap: 10,
+        marginTop: 10,
+      }}
+    >
+      {imageItems.map((src, idx) => (
+        <div
+          key={`${idx}-${src.slice(0, 24)}`}
+          style={{
+            position: "relative",
+            width: 88,
+            height: 88,
+            borderRadius: 10,
+            overflow: "hidden",
+            border: "1px solid #d1d5db",
+            backgroundColor: "#f9fafb",
+          }}
+        >
+          <img
+            src={src}
+            alt={`صورة المنتج ${idx + 1}`}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              display: "block",
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => handleRemoveImage(idx)}
+            aria-label="حذف الصورة"
+            style={{
+              position: "absolute",
+              top: 4,
+              right: 4,
+              width: 22,
+              height: 22,
+              borderRadius: "50%",
+              border: "none",
+              backgroundColor: "rgba(17, 24, 39, 0.8)",
+              color: "#fff",
+              cursor: "pointer",
+              fontSize: 13,
+              lineHeight: 1,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+})()}
+
                         </div>
 
                         <div>
