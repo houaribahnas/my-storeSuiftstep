@@ -1244,8 +1244,51 @@ export default function HomePage() {
         },
       ];
     }
-    return [];
+   
+   return [];
   }, [checkoutFromCart, cart, activeProduct, prodColor, prodSize, prodQty]);
+const setProductQueryParam = (productId: string | number | null) => {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (productId !== null && productId !== undefined && productId !== "") {
+    url.searchParams.set("product", String(productId));
+  } else {
+    url.searchParams.delete("product");
+  }
+  window.history.replaceState({}, "", url.toString());
+};
+
+// 1. فتح المنتج تلقائياً عند دخول الزبون عبر رابط يحتوي على ?product=...
+useEffect(() => {
+  if (typeof window === "undefined") return;
+  const productsList = Array.isArray(store?.products) ? store.products : [];
+  if (productsList.length === 0) return;
+
+  const params = new URLSearchParams(window.location.search);
+  const targetId = params.get("product");
+  if (!targetId) return;
+
+  const matched = productsList.find((item: any) => String(item?.id) === String(targetId));
+  if (matched) {
+ openFullProductPage(matched);
+
+  }
+}, [store?.products]);
+
+// 2. تحديث الرابط تلقائياً عندما يتغير activeProduct (فتح أو إغلاق)
+useEffect(() => {
+  if (typeof window === "undefined") return;
+  if (activeProduct?.id) {
+    setProductQueryParam(activeProduct.id);
+    return;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const hasProductParam = params.has("product");
+  const productsList = Array.isArray(store?.products) ? store.products : [];
+  if (hasProductParam && productsList.length > 0) {
+    setProductQueryParam(null);
+  }
+}, [activeProduct, store?.products]);
 
   const orderSubtotal = activeItemsForOrder.reduce(
     (sum, it) => sum + it.price * it.qty,
