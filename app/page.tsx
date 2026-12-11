@@ -147,6 +147,72 @@ interface FeedbackCard {
   message: string;
 }
 
+const FALLBACK_PRODUCT_IMAGE =
+  "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=92";
+
+function sanitizeImageSrc(
+  src: unknown,
+  fallback: string = FALLBACK_PRODUCT_IMAGE
+): string {
+  if (typeof src !== "string") return fallback;
+  const trimmed = src.trim();
+  if (!trimmed) return fallback;
+
+  if (trimmed.startsWith("data:image/")) {
+    const commaIdx = trimmed.indexOf(",");
+    if (commaIdx === -1) return fallback;
+    const base64Part = trimmed.slice(commaIdx + 1).replace(/\s+/g, "");
+    if (base64Part.length < 32) return fallback;
+    return `${trimmed.slice(0, commaIdx + 1)}${base64Part}`;
+  }
+
+  if (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    trimmed.startsWith("/")
+  ) {
+    return trimmed;
+  }
+
+  return fallback;
+}
+
+function sanitizeProductImages(
+  images: unknown,
+  fallback: string = FALLBACK_PRODUCT_IMAGE
+): string[] {
+  if (!Array.isArray(images) || images.length === 0) {
+    return [fallback];
+  }
+  const cleaned = images
+    .map((img) => sanitizeImageSrc(img, ""))
+    .filter((img): img is string => Boolean(img));
+  return cleaned.length > 0 ? cleaned : [fallback];
+}
+
+function sanitizeStoreData(raw: StoreData): StoreData {
+  const safeProducts = Array.isArray(raw.products)
+    ? raw.products.map((p) => ({
+        ...p,
+        images: sanitizeProductImages(p.images),
+      }))
+    : INITIAL_STORE.products;
+
+  return {
+    ...raw,
+    products: safeProducts,
+    settings: {
+      ...raw.settings,
+      logoUrl: raw.settings?.logoUrl
+        ? sanitizeImageSrc(raw.settings.logoUrl, "")
+        : "",
+      heroBackgroundUrl: raw.settings?.heroBackgroundUrl
+        ? sanitizeImageSrc(raw.settings.heroBackgroundUrl, "")
+        : "",
+    },
+  };
+}
+
 const THEMES: Record<
   ThemeKey,
   {
@@ -681,7 +747,7 @@ const INITIAL_STORE: StoreData = {
 
 const STORAGE_KEY = "elite_store_tags_v17";
 
-function TikTokIcon({ size = 20 }: { size?: number }) {
+function WhatsAppIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -690,7 +756,7 @@ function TikTokIcon({ size = 20 }: { size?: number }) {
       fill="currentColor"
       aria-hidden="true"
     >
-      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.75 14.08c-.24.68-1.41 1.3-1.94 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.15-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.01-2.42.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.71-.17 1.39z" />
     </svg>
   );
 }
@@ -704,12 +770,12 @@ function FacebookIcon({ size = 20 }: { size?: number }) {
       fill="currentColor"
       aria-hidden="true"
     >
-      <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.84 3.44 8.87 8 9.8V15H8v-3h2V9.5C10 7.57 11.57 6 13.5 6H16v3h-2c-.55 0-1 .45-1 1v2h3v3h-3v6.95c5.05-.5 9-4.76 9-9.95z" />
+      <path d="M13.5 22v-8.2h2.7l.4-3.2h-3.1V8.5c0-.9.3-1.6 1.6-1.6h1.7V4.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.3H7.4v3.2h2.8V22h3.3z" />
     </svg>
   );
 }
 
-function WhatsAppIcon({ size = 20 }: { size?: number }) {
+function TikTokIcon({ size = 20 }: { size?: number }) {
   return (
     <svg
       width={size}
@@ -718,7 +784,7 @@ function WhatsAppIcon({ size = 20 }: { size?: number }) {
       fill="currentColor"
       aria-hidden="true"
     >
-      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.75 14.08c-.24.68-1.41 1.3-1.94 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.15-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.01-2.42.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.71-.17 1.39z" />
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
     </svg>
   );
 }
@@ -805,7 +871,10 @@ export default function HomePage() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("ALL");
   const [phoneCopied, setPhoneCopied] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [wilayaSearch, setWilayaSearch] = useState("");
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [feedbackCard, setFeedbackCard] = useState<FeedbackCard | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -845,6 +914,17 @@ export default function HomePage() {
     [allDestinations]
   );
 
+  const filteredWilayasForPrices = useMemo(() => {
+    const q = wilayaSearch.trim().toLowerCase();
+    if (!q) return allDestinations;
+    return allDestinations.filter(
+      (w) =>
+        w.code.toLowerCase().includes(q) ||
+        w.ar.toLowerCase().includes(q) ||
+        w.fr.toLowerCase().includes(q)
+    );
+  }, [allDestinations, wilayaSearch]);
+
   const [newCountryCode, setNewCountryCode] = useState("");
   const [newCountryAr, setNewCountryAr] = useState("");
   const [newCountryFr, setNewCountryFr] = useState("");
@@ -875,7 +955,6 @@ export default function HomePage() {
   const [appliedPromoCode, setAppliedPromoCode] = useState("");
   const [orderError, setOrderError] = useState("");
 
-  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [adminUnlocked, setAdminUnlocked] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [orderFilter, setOrderFilter] = useState<OrderFilterKey>("all");
@@ -928,8 +1007,6 @@ export default function HomePage() {
   const [editOrdShipping, setEditOrdShipping] = useState(0);
   const [editOrdCustomTotal, setEditOrdCustomTotal] = useState("");
 
-  const [wilayaSearch, setWilayaSearch] = useState("");
-
   const [selectedCourierByOrder, setSelectedCourierByOrder] = useState<
     Record<string, string>
   >({});
@@ -952,16 +1029,31 @@ export default function HomePage() {
   const [sizesList, setSizesList] = useState<string[]>(["40", "41", "42", "43"]);
   const [newDesc, setNewDesc] = useState("");
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
   const lang: LangCode = store.settings?.storeLanguage || "ar";
   const t = I18N[lang] || I18N.ar;
   const isRtl = lang === "ar";
   const currency = store.settings?.currency || "DZD";
   const activeTheme = THEMES[store.settings?.theme || "royal"] || THEMES.royal;
 
-  const fbPixelId = store.settings?.marketing?.facebookPixelId || "";
-  const ttPixelId = store.settings?.marketing?.tiktokPixelId || "";
+  const socials: SocialLinks = store.settings?.socialLinks || {
+    facebook: "",
+    instagram: "",
+    tiktok: "",
+    youtube: "",
+    whatsapp: "",
+  };
+
+  const marketing: MarketingSettings = store.settings?.marketing || {
+    facebookPixelId: "",
+    tiktokPixelId: "",
+    metaAdsToken: "",
+    tiktokAdsToken: "",
+    whatsappNumber: "",
+    orderSoundEnabled: true,
+  };
+
+  const fbPixelId = marketing.facebookPixelId || "";
+  const ttPixelId = marketing.tiktokPixelId || "";
 
   const getWilayaShippingPrice = (
     code: string,
@@ -1062,10 +1154,11 @@ export default function HomePage() {
       if (saved) {
         const parsed = JSON.parse(saved) as StoreData;
         if (parsed && Array.isArray(parsed.products) && parsed.settings) {
-          setStore(parsed);
-          setJsonText(JSON.stringify(parsed, null, 2));
-          if (parsed.products[0]?.id) {
-            setPhoneOrdProductId(parsed.products[0].id);
+          const cleaned = sanitizeStoreData(parsed);
+          setStore(cleaned);
+          setJsonText(JSON.stringify(cleaned, null, 2));
+          if (cleaned.products[0]?.id) {
+            setPhoneOrdProductId(cleaned.products[0].id);
           }
         }
       }
@@ -1150,11 +1243,11 @@ export default function HomePage() {
   ) => {
     const primaryCourier =
       (Array.isArray(next.couriers) && next.couriers[0]) || next.courier;
-    const stamped: StoreData = {
+    const stamped = sanitizeStoreData({
       ...next,
       courier: primaryCourier,
       exportedAt: new Date().toISOString(),
-    };
+    });
     setStore(stamped);
     setJsonText(JSON.stringify(stamped, null, 2));
     try {
@@ -1177,6 +1270,7 @@ export default function HomePage() {
   );
 
   const openFullProductPage = (prod: Product) => {
+    const safeImgs = sanitizeProductImages(prod.images);
     setActiveProductId(prod.id);
     setProdImgIdx(0);
     setProdColor(prod.colors?.[0] || "");
@@ -1189,7 +1283,7 @@ export default function HomePage() {
       value: Number(prod.price) || 0,
       currency,
     });
-    if (typeof window !== "undefined") {
+    if (safeImgs.length > 0 && typeof window !== "undefined") {
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
@@ -1200,6 +1294,7 @@ export default function HomePage() {
     size: string,
     qty: number
   ) => {
+    const safeImg = sanitizeImageSrc(prod.images?.[0]);
     setCart((prev) => {
       const idx = prev.findIndex(
         (i) => i.id === prod.id && i.color === color && i.size === size
@@ -1218,7 +1313,7 @@ export default function HomePage() {
           color,
           size,
           qty,
-          image: prod.images?.[0],
+          image: safeImg,
         },
       ];
     });
@@ -1240,63 +1335,60 @@ export default function HomePage() {
           color: prodColor,
           size: prodSize,
           qty: prodQty,
-          image: activeProduct.images?.[0],
+          image: sanitizeImageSrc(activeProduct.images?.[0]),
         },
       ];
     }
-   
-   return [];
+    return [];
   }, [checkoutFromCart, cart, activeProduct, prodColor, prodSize, prodQty]);
-const setProductQueryParam = (productId: string | number | null) => {
-  if (typeof window === "undefined") return;
-  const url = new URL(window.location.href);
-  if (productId !== null && productId !== undefined && productId !== "") {
-    url.searchParams.set("product", String(productId));
-  } else {
-    url.searchParams.delete("product");
-  }
-  window.history.replaceState({}, "", url.toString());
-};
 
-// 1. فتح المنتج تلقائياً عند دخول الزبون عبر رابط يحتوي على ?product=...
-useEffect(() => {
-  if (typeof window === "undefined") return;
-  const productsList = Array.isArray(store?.products) ? store.products : [];
-  if (productsList.length === 0) return;
+  const setProductQueryParam = (productId: string | number | null) => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (productId !== null && productId !== undefined && productId !== "") {
+      url.searchParams.set("product", String(productId));
+    } else {
+      url.searchParams.delete("product");
+    }
+    window.history.replaceState({}, "", url.toString());
+  };
 
-  const params = new URLSearchParams(window.location.search);
-  const targetId = params.get("product");
-  if (!targetId) return;
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const productsList = Array.isArray(store?.products) ? store.products : [];
+    if (productsList.length === 0) return;
 
-  const matched = productsList.find((item: any) => String(item?.id) === String(targetId));
-  if (matched) {
- openFullProductPage(matched);
+    const params = new URLSearchParams(window.location.search);
+    const targetId = params.get("product");
+    if (!targetId) return;
 
-  }
-}, [store?.products]);
+    const matched = productsList.find(
+      (item: Product) => String(item?.id) === String(targetId)
+    );
+    if (matched) {
+      openFullProductPage(matched);
+    }
+  }, [store?.products]);
 
-// 2. تحديث الرابط تلقائياً عندما يتغير activeProduct (فتح أو إغلاق)
-useEffect(() => {
-  if (typeof window === "undefined") return;
-  if (activeProduct?.id) {
-    setProductQueryParam(activeProduct.id);
-    return;
-  }
-  const params = new URLSearchParams(window.location.search);
-  const hasProductParam = params.has("product");
-  const productsList = Array.isArray(store?.products) ? store.products : [];
-  if (hasProductParam && productsList.length > 0) {
-    setProductQueryParam(null);
-  }
-}, [activeProduct, store?.products]);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (activeProduct?.id) {
+      setProductQueryParam(activeProduct.id);
+      return;
+    }
+    const params = new URLSearchParams(window.location.search);
+    const hasProductParam = params.has("product");
+    const productsList = Array.isArray(store?.products) ? store.products : [];
+    if (hasProductParam && productsList.length > 0) {
+      setProductQueryParam(null);
+    }
+  }, [activeProduct, store?.products]);
 
   const orderSubtotal = activeItemsForOrder.reduce(
     (sum, it) => sum + it.price * it.qty,
     0
   );
-  const configuredPromoCode = (
-    store.settings?.policies?.promoCode || ""
-  )
+  const configuredPromoCode = (store.settings?.policies?.promoCode || "")
     .trim()
     .toUpperCase();
   const configuredPromoPct = Math.min(
@@ -1350,35 +1442,16 @@ useEffect(() => {
     if (pref === "whatsapp") return t.contactWhatsapp;
     return t.contactAny;
   };
-  const isAdminUrl =
-  typeof window !== "undefined" &&
-  new URLSearchParams(window.location.search).get("admin") === "elite2026";
 
+  const isAdminUrl =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("admin") === "elite2026";
 
   const handleOpenSettings = () => {
     if (!isAdminUrl) return;
-
     setAdminNotice("");
     setPinInput("");
     setSettingsOpen(true);
-  };
-
-
-  const printOrderReceipt = (ord: Order) => {
-    if (typeof window === "undefined") return;
-    const rowsHtml = ord.items
-      .map(
-        (it) =>
-          `<tr><td style="padding:6px;border-bottom:1px solid #e2e8f0">${it.name} (${[it.color, it.size].filter(Boolean).join("/")})</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:center">${it.qty}</td><td style="padding:6px;border-bottom:1px solid #e2e8f0;text-align:end">${(it.price * it.qty).toLocaleString()} ${currency}</td></tr>`
-      )
-      .join("");
-    const win = window.open("", "_blank", "width=520,height=680");
-    if (!win) {
-      notifyFeedback("error", "تعذر فتح نافذة الطباعة من المتصفح.");
-      return;
-    }
-    win.document.write(`<!doctype html><html dir="${isRtl ? "rtl" : "ltr"}"><head><meta charset="utf-8"><title>${ord.id}</title><style>body{font-family:sans-serif;padding:24px;color:#0f172a}table{width:100%;border-collapse:collapse;margin:14px 0}</style></head><body><h2>${store.settings?.storeName || "وصل طلب"}</h2><p><strong>رقم الطلب:</strong> ${ord.id} ${ord.trackingCode ? `| <strong>تتبع:</strong> ${ord.trackingCode}` : ""}</p><p><strong>العميل:</strong> ${ord.customer.name} — <span dir="ltr">${ord.customer.phone}</span></p><p><strong>الوجهة:</strong> ${ord.customer.wilaya}${ord.customer.commune ? ` · ${ord.customer.commune}` : ""} (${ord.customer.deliveryType === "home" ? "منزل" : "Stop Desk"})</p><p><strong>وقت الاتصال:</strong> ${contactTimeLabelText(ord.customer.contactTime)}</p><table><thead><tr><th style="text-align:start">المنتج</th><th>الكمية</th><th style="text-align:end">المجموع</th></tr></thead><tbody>${rowsHtml}</tbody></table><p>التوصيل: ${ord.shipping.toLocaleString()} ${currency}</p><h3>الإجمالي: ${ord.total.toLocaleString()} ${currency}</h3>${ord.adminNote ? `<p><strong>ملاحظة:</strong> ${ord.adminNote}</p>` : ""}<script>window.print();</script></body></html>`);
-    win.document.close();
   };
 
   const openWhatsappWithOrderSummary = () => {
@@ -1650,7 +1723,10 @@ useEffect(() => {
         deliveryType: buyerDelivery,
         contactTime,
       },
-      items: [...activeItemsForOrder],
+      items: activeItemsForOrder.map((it) => ({
+        ...it,
+        image: sanitizeImageSrc(it.image),
+      })),
       subtotal: orderSubtotal,
       discount: orderDiscount,
       promoCode: orderDiscount > 0 ? appliedPromoCode : undefined,
@@ -1746,7 +1822,7 @@ useEffect(() => {
           color: phoneOrdColor || chosenProd.colors?.[0] || "",
           size: phoneOrdSize || chosenProd.sizes?.[0] || "",
           qty,
-          image: chosenProd.images?.[0],
+          image: sanitizeImageSrc(chosenProd.images?.[0]),
         },
       ],
       subtotal,
@@ -1846,6 +1922,48 @@ useEffect(() => {
       `تم حفظ تعديلات الطلب ${editingOrderId} والسعر (${parsedTotal.toLocaleString()} ${currency}).`
     );
     setEditingOrderId(null);
+  };
+
+  const printOrderReceipt = (ord: Order) => {
+    if (typeof window === "undefined") return;
+    const itemsHtml = (ord.items || [])
+      .map(
+        (it) =>
+          `<li>${it.name} — ${[it.color, it.size].filter(Boolean).join(" / ")} × ${it.qty} (${(it.price * it.qty).toLocaleString()} ${currency})</li>`
+      )
+      .join("");
+    const win = window.open("", "_blank", "width=620,height=740");
+    if (!win) {
+      notifyFeedback("error", "تعذر فتح نافذة الطباعة؛ تحقق من مانع النوافذ.");
+      return;
+    }
+    win.document.write(`
+      <html dir="rtl" lang="ar">
+        <head>
+          <title>وصل الطلب ${ord.id}</title>
+          <style>
+            body { font-family: "Cairo", system-ui, sans-serif; padding: 24px; color: #0f172a; }
+            h2 { margin: 0 0 8px; }
+            .box { border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; margin-top: 12px; }
+            .row { margin: 6px 0; font-size: 14px; }
+            .total { font-size: 18px; font-weight: 800; color: #059669; margin-top: 12px; }
+          </style>
+        </head>
+        <body>
+          <h2>${store.settings?.storeName || "وصل الطلب"}</h2>
+          <div class="row"><strong>رقم الطلب:</strong> ${ord.id}</div>
+          <div class="box">
+            <div class="row"><strong>العميل:</strong> ${ord.customer.name}</div>
+            <div class="row"><strong>الهاتف:</strong> ${ord.customer.phone}</div>
+            <div class="row"><strong>الوجهة:</strong> ${ord.customer.wilaya}${ord.customer.commune ? ` · ${ord.customer.commune}` : ""} (${ord.customer.deliveryType === "home" ? "منزل" : "Stop Desk"})</div>
+            <ul>${itemsHtml}</ul>
+            <div class="total">الإجمالي: ${Number(ord.total).toLocaleString()} ${currency}</div>
+          </div>
+          <script>window.onload = function(){ window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
   };
 
   const dispatchOrderToCourier = async (orderId: string) => {
@@ -2097,36 +2215,37 @@ useEffect(() => {
     setEditingProductId(prod.id);
     setNewName(prod.name);
     setNewCategory(prod.category || "أحذية");
-    setNewPrice(String(prod.price || ""));
+    setNewPrice(String(prod.price ?? ""));
     setNewOldPrice(prod.oldPrice ? String(prod.oldPrice) : "");
-    setNewStock(typeof prod.stock === "number" ? String(prod.stock) : "20");
+    setNewStock(String(prod.stock ?? 20));
     setNewBadge(prod.badge || "");
     setNewImagesText((prod.images || []).join("\n"));
+    setColorsList(Array.isArray(prod.colors) ? [...prod.colors] : []);
+    setSizesList(Array.isArray(prod.sizes) ? [...prod.sizes] : []);
     setColorDraft("");
-    setColorsList(prod.colors || []);
     setSizeDraft("");
-    setSizesList(prod.sizes || []);
     setNewDesc(prod.description || "");
   };
 
   const handleTagKeyDown = (
     e: React.KeyboardEvent<HTMLInputElement>,
     draft: string,
-    setDraft: React.Dispatch<React.SetStateAction<string>>,
+    setDraft: (v: string) => void,
     list: string[],
     setList: React.Dispatch<React.SetStateAction<string[]>>
   ) => {
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      const clean = draft.replace(/,/g, "").trim();
-      if (!clean) return;
-      if (!list.includes(clean)) {
-        setList([...list, clean]);
-        notifyFeedback("success", `تمت إضافة "${clean}".`);
+      const parts = draft
+        .split(/[,،]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      if (parts.length > 0) {
+        setList((prev) =>
+          Array.from(new Set([...prev, ...parts, ...list.filter(() => false)]))
+        );
+        setDraft("");
       }
-      setDraft("");
-    } else if (e.key === "Backspace" && !draft && list.length > 0) {
-      setList(list.slice(0, -1));
     }
   };
 
@@ -2137,48 +2256,14 @@ useEffect(() => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      notifyFeedback("error", "خطأ: يرجى اختيار ملف صورة صالح (JPG, PNG, WEBP).");
+      notifyFeedback("error", "يرجى اختيار ملف صورة صالح.");
       return;
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const rawUrl = String(reader.result || "");
-      if (typeof document === "undefined") {
-        onLoaded(rawUrl);
-        return;
+      if (typeof reader.result === "string") {
+        onLoaded(reader.result);
       }
-      const img = new Image();
-      img.onload = () => {
-        const maxDim = 900;
-let targetW = img.width;
-let targetH = img.height;
-if (targetW > maxDim || targetH > maxDim) {
-  const ratio = Math.min(maxDim / targetW, maxDim / targetH);
-  targetW = Math.round(targetW * ratio);
-  targetH = Math.round(targetH * ratio);
-}
-const canvas = document.createElement("canvas");
-canvas.width = targetW;
-canvas.height = targetH;
-const ctx = canvas.getContext("2d");
-if (ctx) {
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(img, 0, 0, targetW, targetH);
-  const highQualityUrl = canvas.toDataURL("image/jpeg", 0.72);
-  onLoaded(highQualityUrl);
-  notifyFeedback(
-    "success",
-    `تم تحميل الصورة (${targetW}x${targetH}px).`
-  );
-}
-       
-       
-      };
-          img.onerror = () => {
-        onLoaded(rawUrl);
-      };
-      img.src = rawUrl;
     };
     reader.readAsDataURL(file);
   };
@@ -2189,9 +2274,17 @@ if (ctx) {
     quality = 0.72
   ): Promise<string> => {
     return new Promise((resolve) => {
+      const cleanedSrc = sanitizeImageSrc(dataUrl, "");
+      if (!cleanedSrc) {
+        resolve(FALLBACK_PRODUCT_IMAGE);
+        return;
+      }
       const image = new Image();
       image.onload = () => {
-        const scale = Math.min(1, maxSize / Math.max(image.width || 1, image.height || 1));
+        const scale = Math.min(
+          1,
+          maxSize / Math.max(image.width || 1, image.height || 1)
+        );
         const width = Math.max(1, Math.round(image.width * scale));
         const height = Math.max(1, Math.round(image.height * scale));
         const canvas = document.createElement("canvas");
@@ -2199,18 +2292,18 @@ if (ctx) {
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         if (!ctx) {
-          resolve(dataUrl);
+          resolve(cleanedSrc);
           return;
         }
         ctx.drawImage(image, 0, 0, width, height);
         try {
           resolve(canvas.toDataURL("image/jpeg", quality));
         } catch {
-          resolve(dataUrl);
+          resolve(cleanedSrc);
         }
       };
-      image.onerror = () => resolve(dataUrl);
-      image.src = dataUrl;
+      image.onerror = () => resolve(FALLBACK_PRODUCT_IMAGE);
+      image.src = cleanedSrc;
     });
   };
 
@@ -2226,13 +2319,15 @@ if (ctx) {
     }
     const oldP = Number(newOldPrice);
     const rawParsedImages = newImagesText
-      .split(/\r?\n|,(?!\s*data:image\/)/)
+      .split(/\r?\n|,(?![^"]*base64,)/)
       .map((u) => u.trim())
       .filter(Boolean);
 
     const parsedImages = await Promise.all(
       rawParsedImages.map((src) =>
-        src.startsWith("data:image/") ? compressDataUrl(src) : Promise.resolve(src)
+        src.startsWith("data:image/")
+          ? compressDataUrl(src)
+          : Promise.resolve(sanitizeImageSrc(src, FALLBACK_PRODUCT_IMAGE))
       )
     );
 
@@ -2264,10 +2359,8 @@ if (ctx) {
         "منتج مختار بجودة جيدة وخيار الدفع عند الاستلام.",
       images:
         parsedImages.length > 0
-          ? parsedImages
-          : [
-              "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=92",
-            ],
+          ? sanitizeProductImages(parsedImages)
+          : [FALLBACK_PRODUCT_IMAGE],
       colors: finalColors,
       sizes: finalSizes,
       stock: Math.max(0, Number(newStock) || 0),
@@ -2300,35 +2393,6 @@ if (ctx) {
     }
   };
 
-
-  const filteredWilayasForPrices = useMemo(() => {
-    const q = wilayaSearch.trim().toLowerCase();
-    if (!q) return allDestinations;
-    return allDestinations.filter(
-      (w) =>
-        w.code.toLowerCase().includes(q) ||
-        w.ar.toLowerCase().includes(q) ||
-        w.fr.toLowerCase().includes(q)
-    );
-  }, [wilayaSearch, allDestinations]);
-
-  const socials = store.settings?.socialLinks || {
-    facebook: "",
-    instagram: "",
-    tiktok: "",
-    youtube: "",
-    whatsapp: "",
-  };
-
-  const marketing: MarketingSettings = {
-    facebookPixelId: store.settings?.marketing?.facebookPixelId || "",
-    tiktokPixelId: store.settings?.marketing?.tiktokPixelId || "",
-    metaAdsToken: store.settings?.marketing?.metaAdsToken || "",
-    tiktokAdsToken: store.settings?.marketing?.tiktokAdsToken || "",
-    whatsappNumber: store.settings?.marketing?.whatsappNumber || "",
-    orderSoundEnabled: store.settings?.marketing?.orderSoundEnabled ?? true,
-  };
-
   const policies: StorePolicies = store.settings?.policies || {
     returnPolicy: "",
     shippingNote: "",
@@ -2341,23 +2405,21 @@ if (ctx) {
     adminPin: "",
   };
 
- const [nowMs, setNowMs] = useState<number>(0);
-useEffect(() => {
-  setNowMs(Date.now());
-}, []);
+  const [nowMs, setNowMs] = useState<number>(0);
+  useEffect(() => {
+    setNowMs(Date.now());
+  }, []);
 
-const filteredOrdersByRange = useMemo(() => {
-  const all = Array.isArray(store?.orders) ? store.orders : [];
-  if (statsRange === "all" || !nowMs) return all;
-  const days = statsRange === "7d" ? 7 : 15;
-  const cutoff = nowMs - days * 24 * 60 * 60 * 1000;
-  return all.filter((o) => {
-    const ts = new Date(o?.createdAt ?? 0).getTime();
-    return Number.isNaN(ts) || ts >= cutoff;
-  });
-}, [store?.orders, statsRange, nowMs]);
-
-
+  const filteredOrdersByRange = useMemo(() => {
+    const all = Array.isArray(store?.orders) ? store.orders : [];
+    if (statsRange === "all" || !nowMs) return all;
+    const days = statsRange === "7d" ? 7 : 15;
+    const cutoff = nowMs - days * 24 * 60 * 60 * 1000;
+    return all.filter((o) => {
+      const ts = new Date(o?.createdAt ?? 0).getTime();
+      return Number.isNaN(ts) || ts >= cutoff;
+    });
+  }, [store?.orders, statsRange, nowMs]);
 
   const visibleOrders = useMemo(() => {
     return filteredOrdersByRange.filter((o) => {
@@ -2433,6 +2495,11 @@ const filteredOrdersByRange = useMemo(() => {
       (store.products || []).find((p) => p.id === phoneOrdProductId) ||
       store.products?.[0],
     [store.products, phoneOrdProductId]
+  );
+
+  const safeActiveImages = useMemo(
+    () => (activeProduct ? sanitizeProductImages(activeProduct.images) : []),
+    [activeProduct]
   );
 
   return (
@@ -2815,37 +2882,6 @@ const filteredOrdersByRange = useMemo(() => {
           background: linear-gradient(180deg, #ffffff 0%, ${activeTheme.accentSoft} 100%);
           border-color: ${activeTheme.accent}55;
         }
-        .st-tag-box {
-          border: 1px solid #cbd5e1;
-          border-radius: 12px;
-          padding: 8px 10px;
-          background: #ffffff;
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 6px;
-        }
-        .st-tag-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          background: ${activeTheme.accentSoft};
-          color: ${activeTheme.accentDark};
-          border: 1px solid ${activeTheme.accent}33;
-          border-radius: 999px;
-          padding: 3px 10px;
-          font-size: 12.5px;
-          font-weight: 700;
-        }
-        .st-tag-del {
-          border: none;
-          background: transparent;
-          color: #dc2626;
-          font-weight: 900;
-          cursor: pointer;
-          padding: 0 2px;
-          font-size: 13px;
-        }
         .st-opt {
           border: 1px solid #cbd5e1;
           background: #f8fafc;
@@ -2860,6 +2896,68 @@ const filteredOrdersByRange = useMemo(() => {
           background: ${activeTheme.accentDark};
           border-color: ${activeTheme.accentDark};
           color: #ffffff;
+        }
+
+        .st-tag-box {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 10px;
+          border: 1px solid #cbd5e1;
+          border-radius: 12px;
+          background: #ffffff;
+        }
+        .st-tag-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          background: ${activeTheme.accentSoft};
+          color: ${activeTheme.accentDark};
+          border: 1px solid ${activeTheme.accent}44;
+          border-radius: 999px;
+          padding: 3px 10px;
+          font-size: 12px;
+          font-weight: 700;
+        }
+        .st-tag-del {
+          border: none;
+          background: transparent;
+          color: #dc2626;
+          font-weight: 800;
+          cursor: pointer;
+          padding: 0;
+          line-height: 1;
+        }
+
+        .st-apps-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+          gap: 14px;
+        }
+        .st-app-card {
+          border: 1px solid #e2e8f0;
+          border-radius: 16px;
+          padding: 15px;
+          background: #ffffff;
+          display: flex;
+          flex-direction: column;
+          gap: 11px;
+        }
+        .st-app-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .st-app-icon-box {
+          width: 42px;
+          height: 42px;
+          border-radius: 12px;
+          color: #ffffff;
+          display: grid;
+          place-items: center;
+          flex-shrink: 0;
         }
 
         .st-drawer-bg {
@@ -2939,39 +3037,6 @@ const filteredOrdersByRange = useMemo(() => {
         }
         .st-admin-content { flex: 1; padding: 22px; overflow-y: auto; }
 
-        .st-apps-grid {
-          display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
-          gap: 16px;
-        }
-        .st-app-card {
-          border-radius: 18px;
-          padding: 18px;
-          border: 1px solid #e2e8f0;
-          background: #ffffff;
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-          box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
-        }
-        .st-app-head {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          padding-bottom: 10px;
-          border-bottom: 1px solid #f1f5f9;
-        }
-        .st-app-icon-box {
-          width: 46px;
-          height: 46px;
-          border-radius: 14px;
-          display: grid;
-          place-items: center;
-          color: #ffffff;
-          flex-shrink: 0;
-        }
-
         .st-stats-grid {
           display: grid;
           grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -3027,34 +3092,34 @@ const filteredOrdersByRange = useMemo(() => {
 
         .st-footer {
           margin-top: auto;
-          background: #090d16;
+          background: #0b1120;
           color: #cbd5e1;
-          padding: 42px 22px;
-          border-top: 3px solid ${activeTheme.accent};
+          padding: 34px 0;
         }
-        .st-socials { display: flex; flex-wrap: wrap; gap: 10px; }
+        .st-socials {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
         .st-soc-link {
           display: inline-flex;
           align-items: center;
-          gap: 8px;
-          padding: 9px 16px;
+          gap: 7px;
+          padding: 8px 14px;
           border-radius: 12px;
           background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: #ffffff;
+          color: #f8fafc;
           text-decoration: none;
           font-size: 13px;
           font-weight: 700;
-          transition: all 0.18s ease;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          transition: background 0.18s ease;
         }
         .st-soc-link:hover {
-          background: ${activeTheme.accent};
-          border-color: ${activeTheme.accent};
-          transform: translateY(-2px);
+          background: rgba(255, 255, 255, 0.18);
         }
       `}</style>
 
-      {/* بطاقة إشعار (صح ✓ أو خطأ ✕) */}
       {feedbackCard && (
         <div
           role="status"
@@ -3087,7 +3152,6 @@ const filteredOrdersByRange = useMemo(() => {
         </div>
       )}
 
-      {/* الشريط العلوي مع رقم الهاتف الجاهز للنسخ */}
       <div className="st-top">
         <div className="st-top-inner">
           <span>{store.settings?.announcementText}</span>
@@ -3106,7 +3170,6 @@ const filteredOrdersByRange = useMemo(() => {
         </div>
       </div>
 
-      {/* الهيدر */}
       <header className="st-header">
         <div className="st-wrap st-nav">
           <div
@@ -3117,10 +3180,13 @@ const filteredOrdersByRange = useMemo(() => {
             }}
           >
             <div className="st-logo">
-              {store.settings?.logoUrl ? (
+              {sanitizeImageSrc(store.settings?.logoUrl, "") ? (
                 <img
-                  src={store.settings.logoUrl}
+                  src={sanitizeImageSrc(store.settings?.logoUrl)}
                   alt={store.settings.storeName}
+                  onError={(e) => {
+                    e.currentTarget.style.display = "none";
+                  }}
                 />
               ) : (
                 (store.settings?.storeName || "م")[0]
@@ -3196,42 +3262,32 @@ const filteredOrdersByRange = useMemo(() => {
                 }}
               >
                 {cartCount}
-              
-          </span>
-          
-
-            </button>
-
-           {isAdminUrl && (
-
-            <button
-
-
-
-              type="button"
-
-              onClick={handleOpenSettings}
-              className="st-btn dark"
-            >
-              <span>⚙️ {t.settings}</span>
-              <span
-                style={{
-                  background: "#059669",
-                  padding: "2px 8px",
-                  borderRadius: 999,
-                  fontSize: 11.5,
-                }}
-              >
-                {store.orders?.length || 0}
               </span>
             </button>
-            )}
 
+            {isAdminUrl && (
+              <button
+                type="button"
+                onClick={handleOpenSettings}
+                className="st-btn dark"
+              >
+                <span>⚙️ {t.settings}</span>
+                <span
+                  style={{
+                    background: "#059669",
+                    padding: "2px 8px",
+                    borderRadius: 999,
+                    fontSize: 11.5,
+                  }}
+                >
+                  {store.orders?.length || 0}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      {/* المحتوى الرئيسي */}
       <main className="st-wrap">
         {activeProduct ? (
           <section className="st-product-page">
@@ -3248,11 +3304,16 @@ const filteredOrdersByRange = useMemo(() => {
               <div>
                 <img
                   src={
-                    activeProduct.images?.[prodImgIdx] ||
-                    activeProduct.images?.[0] ||
-                    "https://via.placeholder.com/1200x900?text=Product"
+                    safeActiveImages[prodImgIdx] ||
+                    safeActiveImages[0] ||
+                    FALLBACK_PRODUCT_IMAGE
                   }
                   alt={activeProduct.name}
+                  onError={(e) => {
+                    if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                      e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                    }
+                  }}
                   style={{
                     width: "100%",
                     height: 420,
@@ -3262,9 +3323,9 @@ const filteredOrdersByRange = useMemo(() => {
                   }}
                 />
 
-                {activeProduct.images && activeProduct.images.length > 1 && (
+                {safeActiveImages.length > 1 && (
                   <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-                    {activeProduct.images.map((url, idx) => (
+                    {safeActiveImages.map((url, idx) => (
                       <button
                         key={idx}
                         type="button"
@@ -3285,6 +3346,11 @@ const filteredOrdersByRange = useMemo(() => {
                         <img
                           src={url}
                           alt=""
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                            }
+                          }}
                           style={{
                             width: "100%",
                             height: "100%",
@@ -3714,8 +3780,11 @@ const filteredOrdersByRange = useMemo(() => {
             <section
               className="st-hero"
               style={{
-                backgroundImage: store.settings?.heroBackgroundUrl
-                  ? `linear-gradient(125deg, rgba(9,13,22,0.84) 0%, rgba(15,23,42,0.72) 55%, ${activeTheme.accent}bb 100%), url("${store.settings.heroBackgroundUrl}")`
+                backgroundImage: sanitizeImageSrc(
+                  store.settings?.heroBackgroundUrl,
+                  ""
+                )
+                  ? `linear-gradient(125deg, rgba(9,13,22,0.84) 0%, rgba(15,23,42,0.72) 55%, ${activeTheme.accent}bb 100%), url("${sanitizeImageSrc(store.settings?.heroBackgroundUrl)}")`
                   : activeTheme.heroGradient,
               }}
             >
@@ -3806,9 +3875,7 @@ const filteredOrdersByRange = useMemo(() => {
 
             <section className="st-grid">
               {products.map((p) => {
-                const img =
-                  p.images?.[0] ||
-                  "https://via.placeholder.com/1200x900?text=Store";
+                const img = sanitizeImageSrc(p.images?.[0]);
                 const discount =
                   p.oldPrice && p.oldPrice > p.price
                     ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100)
@@ -3822,7 +3889,15 @@ const filteredOrdersByRange = useMemo(() => {
                   >
                     <div>
                       <div className="st-card-img">
-                        <img src={img} alt={p.name} />
+                        <img
+                          src={img}
+                          alt={p.name}
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                            }
+                          }}
+                        />
                         {p.badge && (
                           <span
                             style={{
@@ -3940,7 +4015,10 @@ const filteredOrdersByRange = useMemo(() => {
                     </div>
 
                     <div style={{ padding: "0 20px 20px" }}>
-                      <button type="button" className="st-btn primary st-buy-pulse">
+                      <button
+                        type="button"
+                        className="st-btn primary st-buy-pulse"
+                      >
                         <span className="st-word-pulse">{t.buyNow}</span>
                       </button>
                     </div>
@@ -3952,7 +4030,6 @@ const filteredOrdersByRange = useMemo(() => {
         )}
       </main>
 
-      {/* درج السلة */}
       {cartOpen && (
         <div className="st-drawer-bg" onClick={() => setCartOpen(false)}>
           <aside className="st-drawer" onClick={(e) => e.stopPropagation()}>
@@ -3997,11 +4074,31 @@ const filteredOrdersByRange = useMemo(() => {
                         fontSize: 13.5,
                       }}
                     >
-                      <div>
-                        <div style={{ fontWeight: 700 }}>{item.name}</div>
-                        <div style={{ color: "#64748b", fontSize: 12 }}>
-                          {[item.color, item.size].filter(Boolean).join(" / ")} ×{" "}
-                          {item.qty}
+                      <div
+                        style={{ display: "flex", alignItems: "center", gap: 10 }}
+                      >
+                        <img
+                          src={sanitizeImageSrc(item.image)}
+                          alt={item.name}
+                          onError={(e) => {
+                            if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                              e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                            }
+                          }}
+                          style={{
+                            width: 44,
+                            height: 44,
+                            borderRadius: 10,
+                            objectFit: "cover",
+                            flexShrink: 0,
+                          }}
+                        />
+                        <div>
+                          <div style={{ fontWeight: 700 }}>{item.name}</div>
+                          <div style={{ color: "#64748b", fontSize: 12 }}>
+                            {[item.color, item.size].filter(Boolean).join(" / ")}{" "}
+                            × {item.qty}
+                          </div>
                         </div>
                       </div>
                       <div
@@ -4075,7 +4172,6 @@ const filteredOrdersByRange = useMemo(() => {
         </div>
       )}
 
-      {/* قفل PIN للإعدادات عند تفعيله */}
       {settingsOpen && (policies.adminPin || "").trim() && !adminUnlocked ? (
         <div className="st-overlay" onClick={() => setSettingsOpen(false)}>
           <div className="st-confirm-card" onClick={(e) => e.stopPropagation()}>
@@ -4146,7 +4242,8 @@ const filteredOrdersByRange = useMemo(() => {
                   </h2>
                   <span style={{ fontSize: 12.5, color: "#64748b" }}>
                     الثيم الحالي: {activeTheme.labelAr} · إجمالي المبيعات:{" "}
-                    {totalSales.toLocaleString()} {currency}
+                    {totalSales.toLocaleString()} {currency} · الطلبات المحددة:{" "}
+                    {filteredOrdersByRange.length}
                   </span>
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
@@ -4868,7 +4965,6 @@ const filteredOrdersByRange = useMemo(() => {
                         </div>
                       </div>
 
-                      {/* أزرار التصفية السريعة للطلبات */}
                       <div
                         style={{
                           display: "flex",
@@ -5047,7 +5143,9 @@ const filteredOrdersByRange = useMemo(() => {
                                       </span>
                                     )}
                                   </div>
-                                  <div style={{ color: "#64748b", marginTop: 4 }}>
+                                  <div
+                                    style={{ color: "#64748b", marginTop: 4 }}
+                                  >
                                     {ord.customer.wilaya}
                                     {ord.customer.commune
                                       ? ` · ${ord.customer.commune}`
@@ -5314,148 +5412,163 @@ const filteredOrdersByRange = useMemo(() => {
                         </div>
 
                         <div>
-  <div
-    style={{
-      display: "flex",
-      justifyContent: "space-between",
-      alignItems: "center",
-      marginBottom: 6,
-    }}
-  >
-    <span style={{ fontSize: 12, fontWeight: 700 }}>
-      صور المنتج:
-    </span>
-    <label className="st-opt">
-      رفع صورة عالية الدقة
-      <input
-        type="file"
-        accept="image/*"
-        multiple
-        onChange={(e) => {
-          const files = Array.from(e.target.files || []);
-          files.forEach((file) => {
-            const singleFileEvent = {
-              ...e,
-              target: { ...e.target, files: [file] as unknown as FileList },
-              currentTarget: {
-                ...e.currentTarget,
-                files: [file] as unknown as FileList,
-              },
-            } as React.ChangeEvent<HTMLInputElement>;
+                          <div
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              marginBottom: 6,
+                            }}
+                          >
+                            <span style={{ fontSize: 12, fontWeight: 700 }}>
+                              صور المنتج:
+                            </span>
+                            <label className="st-opt">
+                              رفع صورة عالية الدقة
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                onChange={(e) => {
+                                  const files = Array.from(e.target.files || []);
+                                  files.forEach((file) => {
+                                    const singleFileEvent = {
+                                      ...e,
+                                      target: {
+                                        ...e.target,
+                                        files: [file] as unknown as FileList,
+                                      },
+                                      currentTarget: {
+                                        ...e.currentTarget,
+                                        files: [file] as unknown as FileList,
+                                      },
+                                    } as React.ChangeEvent<HTMLInputElement>;
 
-            handleHighResImageFile(singleFileEvent, async (rawUrl) => {
-              const finalUrl = rawUrl.startsWith("data:image/")
-                ? await compressDataUrl(rawUrl)
-                : rawUrl;
+                                    handleHighResImageFile(
+                                      singleFileEvent,
+                                      async (rawUrl) => {
+                                        const finalUrl = rawUrl.startsWith(
+                                          "data:image/"
+                                        )
+                                          ? await compressDataUrl(rawUrl)
+                                          : rawUrl;
 
-              setNewImagesText((prev) => {
-                const current = prev
-                  ? prev
-                      .split("\n")
-                      .map((s) => s.trim())
-                      .filter(Boolean)
-                  : [];
-                return [...current, finalUrl].join("\n");
-              });
-            });
-          });
-          e.target.value = "";
-        }}
-        style={{ display: "none" }}
-      />
-    </label>
-  </div>
+                                        setNewImagesText((prev) => {
+                                          const current = prev
+                                            ? prev
+                                                .split("\n")
+                                                .map((s) => s.trim())
+                                                .filter(Boolean)
+                                            : [];
+                                          return [...current, finalUrl].join(
+                                            "\n"
+                                          );
+                                        });
+                                      }
+                                    );
+                                  });
+                                  e.target.value = "";
+                                }}
+                                style={{ display: "none" }}
+                              />
+                            </label>
+                          </div>
 
-  {/* حقل لإدخال رابط مباشر قصير فقط (يخفي سلاسل data:image الطويلة) */}
-  <input
-    type="url"
-    dir="ltr"
-    placeholder="أو الصق رابط صورة مباشر (https://...)"
-    className="st-field"
-    onKeyDown={(e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const input = e.currentTarget;
-        const url = input.value.trim();
-        if (!url || url.startsWith("data:image/")) return;
-        setNewImagesText((prev) => (prev ? `${prev}\n${url}` : url));
-        input.value = "";
-      }
-    }}
-  />
+                          <input
+                            type="url"
+                            dir="ltr"
+                            placeholder="أو الصق رابط صورة مباشر (https://...)"
+                            className="st-field"
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                const input = e.currentTarget;
+                                const url = input.value.trim();
+                                if (!url || url.startsWith("data:image/"))
+                                  return;
+                                setNewImagesText((prev) =>
+                                  prev ? `${prev}\n${url}` : url
+                                );
+                                input.value = "";
+                              }
+                            }}
+                          />
 
-  {(() => {
-    const imageItems = newImagesText
-      .split("\n")
-      .map((item) => item.trim())
-      .filter(Boolean);
+                          {(() => {
+                            const imageItems = newImagesText
+                              .split("\n")
+                              .map((item) => item.trim())
+                              .filter(Boolean);
 
-    if (imageItems.length === 0) return null;
+                            if (imageItems.length === 0) return null;
 
-    const handleRemoveImage = (indexToRemove: number) => {
-      const updated = imageItems.filter((_, idx) => idx !== indexToRemove);
-      setNewImagesText(updated.join("\n"));
-    };
+                            const handleRemoveImage = (indexToRemove: number) => {
+                              const updated = imageItems.filter(
+                                (_, idx) => idx !== indexToRemove
+                              );
+                              setNewImagesText(updated.join("\n"));
+                            };
 
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexWrap: "wrap",
-          gap: 10,
-          marginTop: 10,
-        }}
-      >
-        {imageItems.map((src, idx) => (
-          <div
-            key={`${idx}-${src.slice(0, 20)}`}
-            style={{
-              position: "relative",
-              width: 88,
-              height: 88,
-              borderRadius: 10,
-              overflow: "hidden",
-              border: "1px solid #d1d5db",
-              backgroundColor: "#f9fafb",
-            }}
-          >
-            <img
-              src={src}
-              alt={`صورة المنتج ${idx + 1}`}
-              style={{
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                display: "block",
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => handleRemoveImage(idx)}
-              aria-label="حذف الصورة"
-              style={{
-                position: "absolute",
-                top: 4,
-                right: 4,
-                width: 22,
-                height: 22,
-                borderRadius: "50%",
-                border: "none",
-                backgroundColor: "rgba(17, 24, 39, 0.8)",
-                color: "#fff",
-                cursor: "pointer",
-                fontSize: 13,
-                lineHeight: 1,
-              }}
-            >
-              ×
-            </button>
-          </div>
-        ))}
-      </div>
-    );
-  })()}
-</div>
+                            return (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  flexWrap: "wrap",
+                                  gap: 10,
+                                  marginTop: 10,
+                                }}
+                              >
+                                {imageItems.map((src, idx) => (
+                                  <div
+                                    key={`${idx}-${src.slice(0, 20)}`}
+                                    style={{
+                                      position: "relative",
+                                      width: 88,
+                                      height: 88,
+                                      borderRadius: 10,
+                                      overflow: "hidden",
+                                      border: "1px solid #d1d5db",
+                                      backgroundColor: "#f9fafb",
+                                    }}
+                                  >
+                                    <img
+                                      src={src}
+                                      alt={`صورة المنتج ${idx + 1}`}
+                                      style={{
+                                        width: "100%",
+                                        height: "100%",
+                                        objectFit: "cover",
+                                        display: "block",
+                                      }}
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRemoveImage(idx)}
+                                      aria-label="حذف الصورة"
+                                      style={{
+                                        position: "absolute",
+                                        top: 4,
+                                        right: 4,
+                                        width: 22,
+                                        height: 22,
+                                        borderRadius: "50%",
+                                        border: "none",
+                                        backgroundColor:
+                                          "rgba(17, 24, 39, 0.8)",
+                                        color: "#fff",
+                                        cursor: "pointer",
+                                        fontSize: 13,
+                                        lineHeight: 1,
+                                      }}
+                                    >
+                                      ×
+                                    </button>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })()}
+                        </div>
 
                         <div>
                           <label
@@ -6126,7 +6239,6 @@ const filteredOrdersByRange = useMemo(() => {
                       }}
                     >
                       <div className="st-apps-grid">
-                        {/* بطاقة تطبيق تيك توك مستقلة بأيقونة وبكسل خاص بها */}
                         <div
                           className="st-app-card"
                           style={{ borderColor: "#cbd5e1" }}
@@ -6220,7 +6332,6 @@ const filteredOrdersByRange = useMemo(() => {
                           </label>
                         </div>
 
-                        {/* بطاقة تطبيق فيسبوك مستقلة بأيقونة وبكسل خاص بها */}
                         <div
                           className="st-app-card"
                           style={{ borderColor: "#bfdbfe" }}
@@ -6314,7 +6425,6 @@ const filteredOrdersByRange = useMemo(() => {
                           </label>
                         </div>
 
-                        {/* بطاقة تطبيق واتساب مستقلة للطلبات السريعة */}
                         <div
                           className="st-app-card"
                           style={{ borderColor: "#bbf7d0" }}
@@ -6432,7 +6542,6 @@ const filteredOrdersByRange = useMemo(() => {
                           />
                           <span>تشغيل صوت تنبيه عند وصول طلب جديد</span>
                         </label>
-
                         <button
                           type="button"
                           onClick={() => {
@@ -7241,4 +7350,3 @@ const filteredOrdersByRange = useMemo(() => {
     </div>
   );
 }
-
