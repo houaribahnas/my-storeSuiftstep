@@ -459,9 +459,13 @@ export default function StorePage() {
   const lang: LangCode = store.settings?.storeLanguage || "ar";
   const isRtl = lang === "ar";
   const t = I18N[lang] || I18N.ar;
-  const buyLabel = lang === "fr" ? "Acheter" : lang === "en" ? "Buy" : "شراء";
+
+  // كلمة واحدة واضحة ومباشرة لزر الشراء والطلب دون تكرار
+  const buyLabel =
+    lang === "fr" ? "Acheter" : lang === "en" ? "Buy" : "الشراء الآن";
   const orderNowLabel =
     lang === "fr" ? "Commander" : lang === "en" ? "Order" : "اطلب الآن";
+
   const currency = store.settings?.currency || "د.ج";
   const activeTheme = THEMES[store.settings?.theme || "royal"] || THEMES.royal;
 
@@ -568,6 +572,18 @@ export default function StorePage() {
     () => (activeProduct ? getSafeProductImages(activeProduct.images) : []),
     [activeProduct]
   );
+
+  const goToNextProductImage = () => {
+    if (safeActiveImages.length <= 1) return;
+    setProdImgIdx((prev) => (prev + 1) % safeActiveImages.length);
+  };
+
+  const goToPrevProductImage = () => {
+    if (safeActiveImages.length <= 1) return;
+    setProdImgIdx((prev) =>
+      prev === 0 ? safeActiveImages.length - 1 : prev - 1
+    );
+  };
 
   const openFullProductPage = (p: Product) => {
     setActiveProductId(p.id);
@@ -1639,9 +1655,6 @@ export default function StorePage() {
     [store.products, phoneOrdProductId]
   );
 
-  const ttPixelId = marketing.tiktokPixelId || "";
-  const fbPixelId = marketing.facebookPixelId || "";
-
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="st-root">
       <style>{`
@@ -1969,7 +1982,7 @@ export default function StorePage() {
         }
         .st-card-img {
           position: relative;
-          height: 265px;
+          height: 275px;
           background: #f1f5f9;
           overflow: hidden;
         }
@@ -1995,9 +2008,62 @@ export default function StorePage() {
         }
         .st-product-layout {
           display: grid;
-          grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+          grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
           gap: 32px;
         }
+        .st-gallery-stage {
+          position: relative;
+          border-radius: 24px;
+          overflow: hidden;
+          background: #f1f5f9;
+          border: 1px solid #e2e8f0;
+        }
+        .st-gallery-main-img {
+          width: 100%;
+          height: 490px;
+          object-fit: cover;
+          display: block;
+        }
+        @media (max-width: 640px) {
+          .st-gallery-main-img { height: 370px; }
+        }
+        .st-gallery-arrow {
+          position: absolute;
+          top: 50%;
+          transform: translateY(-50%);
+          width: 44px;
+          height: 44px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.45);
+          background: rgba(15, 23, 42, 0.65);
+          color: #ffffff;
+          font-size: 22px;
+          font-weight: 800;
+          display: grid;
+          place-items: center;
+          cursor: pointer;
+          backdrop-filter: blur(6px);
+          transition: all 0.18s ease;
+        }
+        .st-gallery-arrow:hover {
+          background: ${activeTheme.accentDark};
+          transform: translateY(-50%) scale(1.06);
+        }
+        .st-gallery-arrow.prev { right: 12px; }
+        .st-gallery-arrow.next { left: 12px; }
+        .st-gallery-counter {
+          position: absolute;
+          bottom: 12px;
+          left: 50%;
+          transform: translateX(-50%);
+          background: rgba(15, 23, 42, 0.72);
+          color: #ffffff;
+          padding: 4px 12px;
+          border-radius: 999px;
+          font-size: 12px;
+          font-weight: 700;
+        }
+
         .st-mobile-bar {
           display: none;
         }
@@ -2486,37 +2552,64 @@ export default function StorePage() {
 
             <div className="st-product-layout">
               <div>
-                <img
-                  src={
-                    safeActiveImages[prodImgIdx] ||
-                    safeActiveImages[0] ||
-                    FALLBACK_PRODUCT_IMAGE
-                  }
-                  alt={activeProduct.name}
-                  onError={(e) => {
-                    if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
-                      e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                <div className="st-gallery-stage">
+                  <img
+                    src={
+                      safeActiveImages[prodImgIdx] ||
+                      safeActiveImages[0] ||
+                      FALLBACK_PRODUCT_IMAGE
                     }
-                  }}
-                  style={{
-                    width: "100%",
-                    height: 410,
-                    objectFit: "cover",
-                    borderRadius: 24,
-                    background: "#f1f5f9",
-                  }}
-                />
+                    alt={activeProduct.name}
+                    onError={(e) => {
+                      if (e.currentTarget.src !== FALLBACK_PRODUCT_IMAGE) {
+                        e.currentTarget.src = FALLBACK_PRODUCT_IMAGE;
+                      }
+                    }}
+                    className="st-gallery-main-img"
+                  />
+
+                  {safeActiveImages.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={goToPrevProductImage}
+                        aria-label="الصورة السابقة"
+                        className="st-gallery-arrow prev"
+                      >
+                        ›
+                      </button>
+                      <button
+                        type="button"
+                        onClick={goToNextProductImage}
+                        aria-label="الصورة التالية"
+                        className="st-gallery-arrow next"
+                      >
+                        ‹
+                      </button>
+                      <div className="st-gallery-counter" dir="ltr">
+                        {prodImgIdx + 1} / {safeActiveImages.length}
+                      </div>
+                    </>
+                  )}
+                </div>
 
                 {safeActiveImages.length > 1 && (
-                  <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 10,
+                      marginTop: 12,
+                    }}
+                  >
                     {safeActiveImages.map((url, idx) => (
                       <button
                         key={idx}
                         type="button"
                         onClick={() => setProdImgIdx(idx)}
                         style={{
-                          width: 68,
-                          height: 68,
+                          width: 72,
+                          height: 72,
                           padding: 0,
                           borderRadius: 14,
                           overflow: "hidden",
@@ -2579,7 +2672,7 @@ export default function StorePage() {
                   >
                     <span
                       style={{
-                        fontSize: 25,
+                        fontSize: 26,
                         fontWeight: 800,
                         color: "#059669",
                       }}
@@ -2652,47 +2745,6 @@ export default function StorePage() {
                       )}
                     </div>
                   )}
-
-                  <div
-                    style={{
-                      marginTop: 16,
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: 18,
-                      padding: 16,
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 10,
-                    }}
-                  >
-                    <div
-                      style={{
-                        fontSize: 14,
-                        fontWeight: 800,
-                        color: activeTheme.accentDark,
-                      }}
-                    >
-                      ❓ {t.faqTitle}
-                    </div>
-                    <div style={{ fontSize: 13, lineHeight: 1.65 }}>
-                      <strong>• {t.faqSizeQ}</strong>
-                      <div style={{ color: "#475569", marginTop: 2 }}>
-                        {t.faqSizeA}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 13, lineHeight: 1.65 }}>
-                      <strong>• {t.faqColorQ}</strong>
-                      <div style={{ color: "#475569", marginTop: 2 }}>
-                        {t.faqColorA}
-                      </div>
-                    </div>
-                    <div style={{ fontSize: 13, lineHeight: 1.65 }}>
-                      <strong>• {t.faqCodQ}</strong>
-                      <div style={{ color: "#475569", marginTop: 2 }}>
-                        {t.faqCodA}
-                      </div>
-                    </div>
-                  </div>
                 </div>
               </div>
 
@@ -3476,7 +3528,7 @@ export default function StorePage() {
                         "🚚",
                         `البلدان والولايات (${allDestinations.length})`,
                       ],
-                      ["store", "🎨", "المتجر والألوان"],
+                      ["store", "🎨", "الحساب والمتجر"],
                       ["apps", "🧩", "التطبيقات"],
                       [
                         "policies",
@@ -5671,9 +5723,59 @@ export default function StorePage() {
                       style={{
                         display: "flex",
                         flexDirection: "column",
-                        gap: 12,
+                        gap: 14,
                       }}
                     >
+                      <div
+                        style={{
+                          border: "1px solid #e2e8f0",
+                          borderRadius: 16,
+                          padding: 14,
+                          background: "#f8fafc",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 10,
+                        }}
+                      >
+                        <strong style={{ fontSize: 13.5 }}>
+                          🔐 إدارة الحساب ورمز الدخول
+                        </strong>
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={policies.adminPin || ""}
+                          onChange={(e) =>
+                            persistStore({
+                              ...store,
+                              settings: {
+                                ...store.settings,
+                                policies: {
+                                  ...policies,
+                                  adminPin: e.target.value,
+                                },
+                              },
+                            })
+                          }
+                          placeholder="رمز مرور لوحة الإدارة (اتركه فارغاً للدخول المباشر)"
+                          className="st-field"
+                        />
+                        <input
+                          type="text"
+                          value={store.settings.currency}
+                          onChange={(e) =>
+                            persistStore({
+                              ...store,
+                              settings: {
+                                ...store.settings,
+                                currency: e.target.value,
+                              },
+                            })
+                          }
+                          placeholder="العملة (مثال: د.ج)"
+                          className="st-field"
+                        />
+                      </div>
+
                       <div>
                         <div
                           style={{
@@ -5764,6 +5866,21 @@ export default function StorePage() {
                           })
                         }
                         placeholder="وصف المتجر"
+                        className="st-field"
+                      />
+                      <input
+                        type="text"
+                        value={store.settings.announcementText}
+                        onChange={(e) =>
+                          persistStore({
+                            ...store,
+                            settings: {
+                              ...store.settings,
+                              announcementText: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder="الشريط العلوي"
                         className="st-field"
                       />
                       <input
@@ -5924,15 +6041,17 @@ export default function StorePage() {
                             <span
                               className="st-badge-pill"
                               style={{
-                                background: ttPixelId.trim()
+                                background: (marketing.tiktokPixelId || "").trim()
                                   ? "#dcfce7"
                                   : "#f1f5f9",
-                                color: ttPixelId.trim()
+                                color: (marketing.tiktokPixelId || "").trim()
                                   ? "#166534"
                                   : "#475569",
                               }}
                             >
-                              {ttPixelId.trim() ? "✓" : "—"}
+                              {(marketing.tiktokPixelId || "").trim()
+                                ? "✓"
+                                : "—"}
                             </span>
                           </div>
 
@@ -6012,15 +6131,19 @@ export default function StorePage() {
                             <span
                               className="st-badge-pill"
                               style={{
-                                background: fbPixelId.trim()
+                                background: (
+                                  marketing.facebookPixelId || ""
+                                ).trim()
                                   ? "#dcfce7"
                                   : "#f1f5f9",
-                                color: fbPixelId.trim()
+                                color: (marketing.facebookPixelId || "").trim()
                                   ? "#166534"
                                   : "#475569",
                               }}
                             >
-                              {fbPixelId.trim() ? "✓" : "—"}
+                              {(marketing.facebookPixelId || "").trim()
+                                ? "✓"
+                                : "—"}
                             </span>
                           </div>
 
@@ -6100,15 +6223,19 @@ export default function StorePage() {
                             <span
                               className="st-badge-pill"
                               style={{
-                                background: marketing.whatsappNumber.trim()
+                                background: (
+                                  marketing.whatsappNumber || ""
+                                ).trim()
                                   ? "#dcfce7"
                                   : "#f1f5f9",
-                                color: marketing.whatsappNumber.trim()
+                                color: (marketing.whatsappNumber || "").trim()
                                   ? "#166534"
                                   : "#475569",
                               }}
                             >
-                              {marketing.whatsappNumber.trim() ? "✓" : "—"}
+                              {(marketing.whatsappNumber || "").trim()
+                                ? "✓"
+                                : "—"}
                             </span>
                           </div>
 
@@ -6644,10 +6771,7 @@ export default function StorePage() {
                             try {
                               const parsed = JSON.parse(jsonText) as StoreData;
                               if (!Array.isArray(parsed.products)) {
-                                notifyFeedback(
-                                  "error",
-                                  "JSON غير صالح."
-                                );
+                                notifyFeedback("error", "JSON غير صالح.");
                                 return;
                               }
                               persistStore(
@@ -6665,10 +6789,7 @@ export default function StorePage() {
                         <button
                           type="button"
                           onClick={() => {
-                            persistStore(
-                              INITIAL_STORE,
-                              "تمت إعادة الضبط."
-                            );
+                            persistStore(INITIAL_STORE, "تمت إعادة الضبط.");
                             resetNewProductForm();
                             setEditingProductId(null);
                             setEditingProductDraft(null);
