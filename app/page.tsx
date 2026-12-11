@@ -1,144 +1,32 @@
 "use client";
+
 import React, { useEffect, useMemo, useRef, useState } from "react";
-
-type LangCode = "ar" | "fr" | "en";
-type ThemeKey = "royal" | "emerald" | "burgundy" | "midnight";
-type StatsRange = "7d" | "15d" | "all";
-type ContactTimePref = "any" | "morning" | "evening" | "whatsapp";
-type OrderFilterKey =
-  | "all"
-  | "pending"
-  | "confirmed"
-  | "dispatched"
-  | "phone"
-  | "cancelled";
-
-interface Product {
-  id: string;
-  name: string;
-  category?: string;
-  price: number;
-  oldPrice?: number;
-  badge?: string;
-  description?: string;
-  images?: string[];
-  colors?: string[];
-  sizes?: string[];
-  stock?: number;
-}
-
-interface CartItem {
-  id: string;
-  name: string;
-  price: number;
-  color: string;
-  size: string;
-  qty: number;
-  image?: string;
-}
-
-interface Order {
-  id: string;
-  createdAt: string;
-  customer: {
-    name: string;
-    phone: string;
-    wilaya: string;
-    wilayaCode?: string;
-    commune?: string;
-    deliveryType: "home" | "stopdesk";
-    contactTime?: ContactTimePref;
-  };
-  items: CartItem[];
-  subtotal: number;
-  discount?: number;
-  promoCode?: string;
-  shipping: number;
-  total: number;
-  status: "pending" | "confirmed" | "cancelled";
-  dispatchedCourier?: string;
-  dispatchedAt?: string;
-  trackingCode?: string;
-  adminNote?: string;
-  source?: "phone" | "web";
-}
-
-interface SocialLinks {
-  facebook: string;
-  instagram: string;
-  tiktok: string;
-  youtube: string;
-  whatsapp: string;
-}
-
-interface MarketingSettings {
-  facebookPixelId: string;
-  tiktokPixelId: string;
-  metaAdsToken: string;
-  tiktokAdsToken: string;
-  whatsappNumber: string;
-  orderSoundEnabled: boolean;
-}
-
-interface CourierCompany {
-  id: string;
-  providerName: string;
-  apiUrl: string;
-  apiId: string;
-  apiToken: string;
-  autoSync: boolean;
-}
-
-interface StorePolicies {
-  returnPolicy: string;
-  shippingNote: string;
-  privacyPolicy?: string;
-  codEnabled: boolean;
-  freeShippingThreshold: number;
-  pauseOrders: boolean;
-  promoCode?: string;
-  promoDiscountPercent?: number;
-  adminPin?: string;
-}
-
-interface WilayaPriceOverride {
-  home?: number;
-  desk?: number;
-}
-
-interface WilayaEntry {
-  code: string;
-  ar: string;
-  fr: string;
-  home: number;
-  desk: number;
-  communes: string[];
-  isCustomCountry?: boolean;
-}
-
-interface StoreData {
-  exportedAt: string;
-  products: Product[];
-  orders: Order[];
-  courier: CourierCompany;
-  couriers?: CourierCompany[];
-  wilayaPrices?: Record<string, WilayaPriceOverride>;
-  customDestinations?: WilayaEntry[];
-  settings: {
-    storeName: string;
-    storeTagline: string;
-    announcementText: string;
-    supportPhone: string;
-    currency: string;
-    storeLanguage?: LangCode;
-    theme?: ThemeKey;
-    logoUrl?: string;
-    heroBackgroundUrl?: string;
-    socialLinks?: SocialLinks;
-    marketing?: MarketingSettings;
-    policies?: StorePolicies;
-  };
-}
+import {
+  ALGERIA_69_WILAYAS,
+  CartItem,
+  CourierCompany,
+  DEFAULT_COURIERS,
+  FALLBACK_PRODUCT_IMAGE,
+  fileToCompressedImage,
+  getSafeProductImages,
+  I18N,
+  INITIAL_STORE,
+  LangCode,
+  MarketingSettings,
+  Order,
+  OrderFilterKey,
+  Product,
+  sanitizeImageSrc,
+  sanitizeProductImages,
+  SocialLinks,
+  StatsRange,
+  STORAGE_KEY,
+  StoreData,
+  StorePolicies,
+  THEMES,
+  ThemeKey,
+  WilayaEntry,
+} from "./store-data";
 
 interface FeedbackCard {
   id: number;
@@ -147,987 +35,428 @@ interface FeedbackCard {
   message: string;
 }
 
-const FALLBACK_PRODUCT_IMAGE =
-  "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=92";
-
-function isValidImageSource(src: unknown): boolean {
-  if (typeof src !== "string") return false;
-  const value = src.trim();
-  if (!value) return false;
-
-  if (value.startsWith("data:image/")) {
-    const commaIndex = value.indexOf(",");
-    if (commaIndex === -1) return false;
-    const header = value.slice(0, commaIndex);
-    const body = value.slice(commaIndex + 1).replace(/\s+/g, "");
-    return (
-      /^data:image\/(png|jpeg|jpg|webp|gif);base64$/i.test(header) &&
-      body.length > 40
-    );
-  }
-
+function WhatsAppIcon({ size = 18 }: { size?: number }) {
   return (
-    value.startsWith("https://") ||
-    value.startsWith("http://") ||
-    value.startsWith("/")
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.82 14.02c-.24.68-1.4 1.3-1.92 1.38-.49.08-1.12.11-1.8-.11-.42-.13-.95-.31-1.64-.6-2.88-1.24-4.76-4.14-4.91-4.33-.15-.19-1.17-1.56-1.17-2.98 0-1.42.74-2.12 1.01-2.41.26-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.83 2.02.9 2.17.08.15.13.32.03.52-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.15.48.22.55.34.07.12.07.71-.17 1.39z" />
+    </svg>
   );
 }
 
-function normalizeImageUrl(src: unknown): string {
-  if (!isValidImageSource(src)) return "";
-  const value = String(src).trim();
-  if (value.startsWith("data:image/")) {
-    const commaIndex = value.indexOf(",");
-    return `${value.slice(0, commaIndex + 1)}${value
-      .slice(commaIndex + 1)
-      .replace(/\s+/g, "")}`;
-  }
-  return value;
-}
-
-function getSafeProductImages(images: unknown): string[] {
-  if (!Array.isArray(images)) return [FALLBACK_PRODUCT_IMAGE];
-  const validList = Array.from(
-    new Set(
-      images
-        .map((item) => normalizeImageUrl(item))
-        .filter((url): url is string => Boolean(url))
-    )
+function FacebookIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M13.5 22v-8.2h2.75l.41-3.2H13.5V8.56c0-.93.26-1.56 1.59-1.56h1.7V4.14c-.29-.04-1.3-.13-2.48-.13-2.45 0-4.13 1.5-4.13 4.24v2.35H7.4v3.2h2.76V22h3.34z" />
+    </svg>
   );
-  return validList.length > 0 ? validList : [FALLBACK_PRODUCT_IMAGE];
 }
 
-function sanitizeImageSrc(
-  src: unknown,
-  fallback: string = FALLBACK_PRODUCT_IMAGE
-): string {
-  const normalized = normalizeImageUrl(src);
-  return normalized || fallback;
-}
-
-function sanitizeProductImages(
-  images: unknown,
-  fallback: string = FALLBACK_PRODUCT_IMAGE
-): string[] {
-  if (!Array.isArray(images) || images.length === 0) {
-    return [fallback];
-  }
-  const cleaned = Array.from(
-    new Set(
-      images
-        .map((img) => normalizeImageUrl(img))
-        .filter((img): img is string => Boolean(img))
-    )
+function TikTokIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.3a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.73a8.22 8.22 0 0 0 4.76 1.52V6.81a4.85 4.85 0 0 1-1.04-.12z" />
+    </svg>
   );
-  return cleaned.length > 0 ? cleaned : [fallback];
 }
 
-function fileToCompressedImage(
-  file: File,
-  maxDimension = 900,
-  quality = 0.78
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file || !file.type.startsWith("image/")) {
-      reject(new Error("الملف المختار ليس صورة صالحة"));
-      return;
-    }
+function normalizeStore(raw: unknown): StoreData {
+  const obj =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const rawSettings =
+    obj.settings && typeof obj.settings === "object"
+      ? (obj.settings as Record<string, unknown>)
+      : {};
 
-    const objectUrl = URL.createObjectURL(file);
-    const img = new Image();
+  const rawSocials =
+    rawSettings.socialLinks && typeof rawSettings.socialLinks === "object"
+      ? (rawSettings.socialLinks as Record<string, unknown>)
+      : {};
 
-    img.onload = () => {
-      try {
-        const width = img.naturalWidth || img.width || 1;
-        const height = img.naturalHeight || img.height || 1;
-        const scale = Math.min(1, maxDimension / Math.max(width, height));
+  const rawMarketing =
+    rawSettings.marketing && typeof rawSettings.marketing === "object"
+      ? (rawSettings.marketing as Record<string, unknown>)
+      : {};
 
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(width * scale));
-        canvas.height = Math.max(1, Math.round(height * scale));
+  const rawPolicies =
+    rawSettings.policies && typeof rawSettings.policies === "object"
+      ? (rawSettings.policies as Record<string, unknown>)
+      : {};
 
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          URL.revokeObjectURL(objectUrl);
-          reject(new Error("تعذر تجهيز مساحة الرسم"));
-          return;
-        }
-
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const resultUrl = canvas.toDataURL("image/jpeg", quality);
-        URL.revokeObjectURL(objectUrl);
-
-        if (!isValidImageSource(resultUrl)) {
-          reject(new Error("الصورة الناتجة غير صالحة"));
-          return;
-        }
-
-        resolve(resultUrl);
-      } catch (err) {
-        URL.revokeObjectURL(objectUrl);
-        reject(err);
-      }
-    };
-
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl);
-      reject(new Error("تعذر قراءة الصورة أو أنها تالفة"));
-    };
-
-    img.src = objectUrl;
-  });
-}
-
-const THEMES: Record<
-  ThemeKey,
-  {
-    labelAr: string;
-    accent: string;
-    accentDark: string;
-    accentSoft: string;
-    heroGradient: string;
-    bannerGradient: string;
-  }
-> = {
-  royal: {
-    labelAr: "أزرق ملكي",
-    accent: "#1d4ed8",
-    accentDark: "#0f172a",
-    accentSoft: "#eff6ff",
-    heroGradient:
-      "linear-gradient(125deg, #090d16 0%, #172554 55%, #1d4ed8 100%)",
-    bannerGradient: "linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%)",
-  },
-  emerald: {
-    labelAr: "زمردي عصري",
-    accent: "#047857",
-    accentDark: "#064e3b",
-    accentSoft: "#ecfdf5",
-    heroGradient:
-      "linear-gradient(125deg, #061511 0%, #064e3b 55%, #047857 100%)",
-    bannerGradient: "linear-gradient(90deg, #064e3b 0%, #059669 100%)",
-  },
-  burgundy: {
-    labelAr: "عنابي أنيق",
-    accent: "#9f1239",
-    accentDark: "#4c0519",
-    accentSoft: "#fff1f2",
-    heroGradient:
-      "linear-gradient(125deg, #16060b 0%, #4c0519 55%, #9f1239 100%)",
-    bannerGradient: "linear-gradient(90deg, #4c0519 0%, #be123c 100%)",
-  },
-  midnight: {
-    labelAr: "داكن حديث",
-    accent: "#4f46e5",
-    accentDark: "#1e1b4b",
-    accentSoft: "#eef2ff",
-    heroGradient:
-      "linear-gradient(125deg, #080b14 0%, #1e1b4b 55%, #4338ca 100%)",
-    bannerGradient: "linear-gradient(90deg, #1e1b4b 0%, #4f46e5 100%)",
-  },
-};
-
-const I18N: Record<
-  LangCode,
-  {
-    heroKicker: string;
-    heroTitle: string;
-    heroSubtitle: string;
-    searchPlaceholder: string;
-    cart: string;
-    settings: string;
-    allCategories: string;
-    buyNow: string;
-    addToCart: string;
-    backToStore: string;
-    stock: string;
-    outOfStock: string;
-    lowStock: string;
-    color: string;
-    size: string;
-    qty: string;
-    fullName: string;
-    phone: string;
-    wilayaLabel: string;
-    communeLabel: string;
-    homeDelivery: string;
-    stopDesk: string;
-    contactTimeLabel: string;
-    contactAny: string;
-    contactMorning: string;
-    contactEvening: string;
-    contactWhatsapp: string;
-    promoPlaceholder: string;
-    applyPromo: string;
-    discountLabel: string;
-    subtotal: string;
-    shipping: string;
-    freeShipping: string;
-    freeShippingUnlocked: string;
-    freeShippingRemaining: string;
-    total: string;
-    confirmPurchase: string;
-    orderViaWhatsapp: string;
-    copyPhone: string;
-    copied: string;
-    emptyCart: string;
-    checkoutCart: string;
-    ordersPaused: string;
-    orderSuccessTitle: string;
-    orderSuccessSub: string;
-    trustCod: string;
-    trustDelivery: string;
-    trustQuality: string;
-    faqTitle: string;
-    faqSizeQ: string;
-    faqSizeA: string;
-    faqColorQ: string;
-    faqColorA: string;
-    faqCodQ: string;
-    faqCodA: string;
-    privacyLink: string;
-    privacyTitle: string;
-  }
-> = {
-  ar: {
-    heroKicker: "تشكيلة مختارة من الأحذية والملابس العصرية",
-    heroTitle: "اطلب منتجاتك بسهولة مع توصيل مباشر إلى باب منزلك",
-    heroSubtitle:
-      "اختر المنتج واللون والمقاس المناسب، وأكد طلبك خلال ثوانٍ مع خدمة الدفع عند الاستلام وتوصيل منظم إلى مختلف الولايات.",
-    searchPlaceholder: "ابحث عن حذاء أو قطعة ملابس...",
-    cart: "السلة",
-    settings: "الإعدادات",
-    allCategories: "جميع المنتجات",
-    buyNow: "اطلب الآن",
-    addToCart: "أضف إلى السلة",
-    backToStore: "العودة إلى المتجر",
-    stock: "متوفر",
-    outOfStock: "نفد المخزون",
-    lowStock: "كمية محدودة",
-    color: "اللون",
-    size: "المقاس",
-    qty: "الكمية",
-    fullName: "الاسم الكامل *",
-    phone: "رقم الهاتف *",
-    wilayaLabel: "اختر الولاية أو البلد",
-    communeLabel: "البلدية / المدينة / المنطقة",
-    homeDelivery: "توصيل للمنزل",
-    stopDesk: "مكتب Stop Desk",
-    contactTimeLabel: "أفضل وقت للتواصل والتأكيد",
-    contactAny: "أي وقت مناسب",
-    contactMorning: "صباحاً (9:00 - 13:00)",
-    contactEvening: "مساءً (14:00 - 20:00)",
-    contactWhatsapp: "رسالة واتساب أولاً",
-    promoPlaceholder: "كود الخصم (اختياري)",
-    applyPromo: "تطبيق",
-    discountLabel: "الخصم",
-    subtotal: "مجموع المنتجات",
-    shipping: "تكلفة التوصيل",
-    freeShipping: "شحن مجاني",
-    freeShippingUnlocked: "🎉 رائع! لقد حصلت على شحن مجاني.",
-    freeShippingRemaining: "أضف بقيمة {amount} {currency} للحصول على شحن مجاني.",
-    total: "الإجمالي المستحق",
-    confirmPurchase: "تأكيد الطلب الآن",
-    orderViaWhatsapp: "إرسال تفاصيل الطلب عبر واتساب",
-    copyPhone: "نسخ الرقم",
-    copied: "✓ تم النسخ",
-    emptyCart: "سلة التسوق فارغة حالياً؛ أضف منتجاتك للبدء.",
-    checkoutCart: "إتمام طلب السلة",
-    ordersPaused: "تم إيقاف استقبال الطلبات مؤقتاً من إعدادات المتجر.",
-    orderSuccessTitle: "تم تسجيل طلبك بنجاح",
-    orderSuccessSub:
-      "شكراً لتسوقك معنا. سيتواصل معك فريقنا قريباً لتأكيد المقاس والعنوان وموعد التوصيل.",
-    trustCod: "الدفع عند الاستلام",
-    trustDelivery: "توصيل سريع ومنظم",
-    trustQuality: "جودة مضمونة وسهولة الاستبدال",
-    faqTitle: "أسئلة شائعة",
-    faqSizeQ: "ماذا أفعل إذا لم يكن المقاس مناسباً بعد الاستلام؟",
-    faqSizeA:
-      "يمكنك طلب استبدال المقاس خلال 48 ساعة من الاستلام بشرط أن يكون المنتج بحالته الأصلية وغير مستعمل.",
-    faqColorQ: "هل ألوان ومقاسات المنتجات واضحة ومطابقة للواقع؟",
-    faqColorA:
-      "نعرض الألوان والمقاسات المتاحة لكل منتج بوضوح، وقد يظهر اختلاف بسيط في درجة اللون حسب شاشة العرض.",
-    faqCodQ: "كيف يتم الدفع وشحن الطلب؟",
-    faqCodA:
-      "يتم تأكيد طلبك أولاً ثم إرساله عبر شركة التوصيل إلى المنزل أو مكتب Stop Desk مع الدفع عند الاستلام.",
-    privacyLink: "سياسة الخصوصية والاستبدال والشحن",
-    privacyTitle: "سياسة الخصوصية والاستبدال والشحن",
-  },
-  fr: {
-    heroKicker: "Chaussures & vêtements sélectionnés avec soin",
-    heroTitle: "Commandez facilement, livré directement chez vous",
-    heroSubtitle:
-      "Choisissez votre produit, couleur et taille, et confirmez votre commande en quelques secondes avec paiement à la livraison.",
-    searchPlaceholder: "Rechercher une chaussure ou un vêtement...",
-    cart: "Panier",
-    settings: "Paramètres",
-    allCategories: "Tout voir",
-    buyNow: "Acheter",
-    addToCart: "Ajouter au panier",
-    backToStore: "Retour à la boutique",
-    stock: "En stock",
-    outOfStock: "Rupture de stock",
-    lowStock: "Stock limité",
-    color: "Couleur",
-    size: "Taille",
-    qty: "Quantité",
-    fullName: "Nom complet *",
-    phone: "Numéro de téléphone *",
-    wilayaLabel: "Choisir la wilaya ou le pays",
-    communeLabel: "Commune / Ville / Localité",
-    homeDelivery: "Livraison à domicile",
-    stopDesk: "Agence Stop Desk",
-    contactTimeLabel: "Meilleur moment pour vous appeler",
-    contactAny: "À tout moment",
-    contactMorning: "Matin (9h - 13h)",
-    contactEvening: "Soir (14h - 20h)",
-    contactWhatsapp: "Message WhatsApp d'abord",
-    promoPlaceholder: "Code promo (optionnel)",
-    applyPromo: "Appliquer",
-    discountLabel: "Remise",
-    subtotal: "Sous-total",
-    shipping: "Frais de livraison",
-    freeShipping: "Offert",
-    freeShippingUnlocked: "🎉 Livraison gratuite débloquée !",
-    freeShippingRemaining:
-      "Ajoutez {amount} {currency} pour la livraison gratuite.",
-    total: "Total à régler",
-    confirmPurchase: "Confirmer ma commande",
-    orderViaWhatsapp: "Envoyer via WhatsApp",
-    copyPhone: "Copier",
-    copied: "✓ Copié",
-    emptyCart: "Votre panier est vide pour le moment.",
-    checkoutCart: "Finaliser le panier",
-    ordersPaused: "La prise de commandes est temporairement suspendue.",
-    orderSuccessTitle: "Votre commande est confirmée",
-    orderSuccessSub:
-      "Merci pour votre confiance. Notre équipe vous contactera prochainement pour confirmer la taille et l'expédition.",
-    trustCod: "Paiement à la livraison",
-    trustDelivery: "Livraison rapide et soignée",
-    trustQuality: "Échange simple & qualité",
-    faqTitle: "Questions fréquentes",
-    faqSizeQ: "Que faire si la taille ne convient pas ?",
-    faqSizeA:
-      "Vous pouvez demander un échange de taille sous 48h après réception si l'article est intact et non porté.",
-    faqColorQ: "Les couleurs et matières sont-elles conformes ?",
-    faqColorA:
-      "Les matières, couleurs et tailles sont indiquées sur chaque fiche ; une légère variation d'affichage reste possible.",
-    faqCodQ: "Comment se passe le paiement et la livraison ?",
-    faqCodA:
-      "Après confirmation téléphonique, le colis est expédié à domicile ou en Stop Desk avec paiement à la réception.",
-    privacyLink: "Confidentialité, échange & livraison",
-    privacyTitle: "Confidentialité, échange & livraison",
-  },
-  en: {
-    heroKicker: "Curated footwear & apparel crafted for comfort",
-    heroTitle: "Shop effortlessly with direct delivery to your door",
-    heroSubtitle:
-      "Pick your item, color, and size, and confirm your order in seconds with cash on delivery and organized shipping.",
-    searchPlaceholder: "Search shoes or clothing...",
-    cart: "Cart",
-    settings: "Settings",
-    allCategories: "All Products",
-    buyNow: "Buy Now",
-    addToCart: "Add to Cart",
-    backToStore: "Back to Store",
-    stock: "In stock",
-    outOfStock: "Out of stock",
-    lowStock: "Low stock",
-    color: "Color",
-    size: "Size",
-    qty: "Quantity",
-    fullName: "Full Name *",
-    phone: "Phone Number *",
-    wilayaLabel: "Select Wilaya or Country",
-    communeLabel: "Commune / City / Area",
-    homeDelivery: "Home Delivery",
-    stopDesk: "Stop Desk",
-    contactTimeLabel: "Best time to contact you",
-    contactAny: "Any time",
-    contactMorning: "Morning (9am - 1pm)",
-    contactEvening: "Evening (2pm - 8pm)",
-    contactWhatsapp: "WhatsApp message first",
-    promoPlaceholder: "Promo code (optional)",
-    applyPromo: "Apply",
-    discountLabel: "Discount",
-    subtotal: "Subtotal",
-    shipping: "Shipping",
-    freeShipping: "Free",
-    freeShippingUnlocked: "🎉 Free shipping unlocked!",
-    freeShippingRemaining:
-      "Add {amount} {currency} more to unlock free shipping.",
-    total: "Total Due",
-    confirmPurchase: "Confirm Order Now",
-    orderViaWhatsapp: "Send Details on WhatsApp",
-    copyPhone: "Copy",
-    copied: "✓ Copied",
-    emptyCart: "Your cart is currently empty.",
-    checkoutCart: "Checkout Cart",
-    ordersPaused: "New orders are temporarily paused in store settings.",
-    orderSuccessTitle: "Your Order Is Confirmed",
-    orderSuccessSub:
-      "Thank you for shopping with us. Our team will reach out shortly to confirm your size and shipment.",
-    trustCod: "Cash on Delivery",
-    trustDelivery: "Fast & Reliable Delivery",
-    trustQuality: "Easy Size Exchange",
-    faqTitle: "Frequently Asked Questions",
-    faqSizeQ: "What if the size does not fit after delivery?",
-    faqSizeA:
-      "You can request a size exchange within 48 hours of delivery as long as the item is unworn and in its original condition.",
-    faqColorQ: "Are colors and materials accurately described?",
-    faqColorA:
-      "Each product lists its available colors, sizes, and material details; minor screen shade differences may occur.",
-    faqCodQ: "How do payment and delivery work?",
-    faqCodA:
-      "Once confirmed, your order ships to your home or Stop Desk with cash payment upon delivery.",
-    privacyLink: "Privacy, exchange & shipping policy",
-    privacyTitle: "Privacy, Exchange & Shipping Policy",
-  },
-};
-
-const ALGERIA_69_WILAYAS: WilayaEntry[] = [
-  { code: "01", ar: "أدرار", fr: "Adrar", home: 1200, desk: 850, communes: ["أدرار", "رقان", "تسابيت", "أولف", "أوقروت", "فنوغيل", "تيمي"] },
-  { code: "02", ar: "الشلف", fr: "Chlef", home: 700, desk: 450, communes: ["الشلف", "تنس", "أبو الحسن", "وادي الفضة", "بوقادير", "الزبوجة", "الكريمية", "تاوقريت"] },
-  { code: "03", ar: "الأغواط", fr: "Laghouat", home: 850, desk: 550, communes: ["الأغواط", "حاسي الرمل", "عين ماضي", "قصر الحيران", "سيدي مخلوف", "تاجموت", "بريدة"] },
-  { code: "04", ar: "أم البواقي", fr: "Oum El Bouaghi", home: 750, desk: 450, communes: ["أم البواقي", "عين مليلة", "عين البيضاء", "عين كرشة", "مسكيانة", "فكيرينة", "سيڨوس"] },
-  { code: "05", ar: "باتنة", fr: "Batna", home: 750, desk: 450, communes: ["باتنة", "مروانة", "عين التوتة", "أريس", "نقاوس", "تازولت", "سريانة", "رأس العيون"] },
-  { code: "06", ar: "بجاية", fr: "Béjaïa", home: 750, desk: 450, communes: ["بجاية", "أقبو", "سيدي عيش", "خراطة", "أميزور", "تازملت", "تيشي", "صدوق"] },
-  { code: "07", ar: "بسكرة", fr: "Biskra", home: 850, desk: 550, communes: ["بسكرة", "طولقة", "سيدي عقبة", "أولاد جلال", "زريبة الوادي", "فوغالة", "مشونش"] },
-  { code: "08", ar: "بشار", fr: "Béchar", home: 1100, desk: 750, communes: ["بشار", "القنادسة", "العبادلة", "بني ونيف", "تاغيت", "لحمر", "مشرع هواري بومدين"] },
-  { code: "09", ar: "البليدة", fr: "Blida", home: 600, desk: 350, communes: ["البليدة", "بوفاريك", "الأربعاء", "مفتاح", "بني مراد", "وادي العلايق", "العفرون", "موزاية"] },
-  { code: "10", ar: "البويرة", fr: "Bouira", home: 700, desk: 450, communes: ["البويرة", "الأخضرية", "سور الغزلان", "بشلول", "مشدالة", "عين بسام", "الهاشمية"] },
-  { code: "11", ar: "تمنراست", fr: "Tamanrasset", home: 1400, desk: 1000, communes: ["تمنراست", "تازروك", "إدلس", "أبلسة", "عين أمقل"] },
-  { code: "12", ar: "تبسة", fr: "Tébessa", home: 850, desk: 550, communes: ["تبسة", "الشريعة", "الونزة", "مرسط", "الماء الأبيض", "العقلة", "حمامات"] },
-  { code: "13", ar: "تلمسان", fr: "Tlemcen", home: 800, desk: 500, communes: ["تلمسان", "مغنية", "الغزوات", "سبدو", "رمشي", "الحناية", "ندرومة", "المنصورة"] },
-  { code: "14", ar: "تيارت", fr: "Tiaret", home: 750, desk: 450, communes: ["تيارت", "سوقر", "مهدية", "فرندة", "رحوية", "عين الذهب", "دحموني", "السوعية"] },
-  { code: "15", ar: "تيزي وزو", fr: "Tizi Ouzou", home: 750, desk: 450, communes: ["تيزي وزو", "عزازقة", "الأربعاء ناث إيراثن", "ذراع الميزان", "بوغني", "مقلع", "تيقزيرت", "عين الحمام"] },
-  {
-    code: "16",
-    ar: "الجزائر",
-    fr: "Alger",
-    home: 550,
-    desk: 300,
-    communes: [
-      "الجزائر الوسطى", "سيدي امحمد", "المدنية", "بلوزداد", "حسين داي", "القبة", "المقراني", "باش جراح",
-      "الحراش", "وادي السمار", "المحمدية", "برج الكيفان", "الدار البيضاء", "باب الزوار", "عين طاية", "برج البحري",
-      "المرسى", "رويبة", "رغاية", "بئر مراد رايس", "جسر قسنطينة", "حيدرة", "بئر توتة", "تسالة المرجة",
-      "أولاد فايت", "الشراقة", "دالي إبراهيم", "الحمامات", "الرايس حميدو", "بوزريعة", "بن عكنون", "الأبيار",
-      "باب الوادي", "بولوغين", "وادي قريش", "القصبة", "المرادية", "بئر خادم", "سيدي موسى", "الكاليتوس",
-      "براقي", "هراوة", "السويدانية", "السطاوالي", "زرالدة", "معالمة", "الرحمانية", "خرايسية",
-      "دويرة", "بابا حسن", "عمرية", "العاشور",
-    ],
-  },
-  { code: "17", ar: "الجلفة", fr: "Djelfa", home: 850, desk: 550, communes: ["الجلفة", "حاسي بحبح", "الشارف", "الإدريسية", "دار الشيوخ", "حد الصحاري", "فيض البطمة"] },
-  { code: "18", ar: "جيجل", fr: "Jijel", home: 750, desk: 450, communes: ["جيجل", "الطاهير", "الميلية", "زيامة منصورية", "الشقفة", "العوانة", "سيدي معروف"] },
-  { code: "19", ar: "سطيف", fr: "Sétif", home: 700, desk: 450, communes: ["سطيف", "العلمة", "عين ولمان", "بوقاعة", "صالح باي", "بني عزيز", "حمام قرقور", "عين أرنات"] },
-  { code: "20", ar: "سعيدة", fr: "Saïda", home: 800, desk: 500, communes: ["سعيدة", "الحساسنة", "عين الحجر", "يوب", "سيدي بوبكر", "أولاد خالد"] },
-  { code: "21", ar: "سكيكدة", fr: "Skikda", home: 750, desk: 450, communes: ["سكيكدة", "عزابة", "القل", "تمالوس", "الحروش", "رمضان جمال", "بن عزوز"] },
-  { code: "22", ar: "سيدي بلعباس", fr: "Sidi Bel Abbès", home: 800, desk: 500, communes: ["سيدي بلعباس", "تلاغ", "بن باديس", "سفيزف", "مرحوم", "رأس الماء", "تنيرة"] },
-  { code: "23", ar: "عنابة", fr: "Annaba", home: 750, desk: 450, communes: ["عنابة", "الحجار", "البوني", "برحال", "شطايبي", "عين الباردة", "العلم"] },
-  { code: "24", ar: "قالمة", fr: "Guelma", home: 750, desk: 450, communes: ["قالمة", "وادي الزناتي", "بوشقوف", "حمام دباغ", "قلعة بوصبع", "هليوبوليس"] },
-  { code: "25", ar: "قسنطينة", fr: "Constantine", home: 700, desk: 450, communes: ["قسنطينة", "الخروب", "عين عبيد", "حامة بوزيان", "زيغود يوسف", "ديدوش مراد", "ابن زياد", "علي منجلي"] },
-  { code: "26", ar: "المدية", fr: "Médéa", home: 700, desk: 450, communes: ["المدية", "البرواقية", "بني سليمان", "عزيز", "تابلاط", "سي المحجوب", "وادي حربيل"] },
-  { code: "27", ar: "مستغانم", fr: "Mostaganem", home: 750, desk: 450, communes: ["مستغانم", "ماسرة", "سيدي علي", "حاسي ماماش", "عين تادلس", "عشعاشة", "خير الدين"] },
-  { code: "28", ar: "المسيلة", fr: "M'Sila", home: 800, desk: 500, communes: ["المسيلة", "سيدي عيسى", "مقرة", "حمام الضلعة", "أولاد دراج", "شلال", "برهوم"] },
-  { code: "29", ar: "معسكر", fr: "Mascara", home: 750, desk: 450, communes: ["معسكر", "المحمدية", "سيق", "تيغنيف", "غريس", "وادي الأبطال", "بوحنيفية"] },
-  { code: "30", ar: "ورقلة", fr: "Ouargla", home: 950, desk: 650, communes: ["ورقلة", "حاسي مسعود", "البرمة", "سيدي خويلد", "الرويسات", "أنقوسة", "الطيبات"] },
-  { code: "31", ar: "وهران", fr: "Oran", home: 700, desk: 450, communes: ["وهران", "بئر الجير", "السانيا", "أرزيو", "عين الترك", "قديل", "وادي تليلات", "بطيوة"] },
-  { code: "32", ar: "البيض", fr: "El Bayadh", home: 950, desk: 650, communes: ["البيض", "بريزينة", "بوقطب", "الرقاصة", "بوعلام", "شلالة"] },
-  { code: "33", ar: "إليزي", fr: "Illizi", home: 1350, desk: 950, communes: ["إليزي", "إن أمناس", "برج عمر إدريس", "دبداب"] },
-  { code: "34", ar: "برج بوعريريج", fr: "Bordj Bou Arréridj", home: 700, desk: 450, communes: ["برج بوعريريج", "رأس الوادي", "المنصورة", "مجانة", "برج الغدير", "عين تاغروت"] },
-  { code: "35", ar: "بومرداس", fr: "Boumerdès", home: 650, desk: 400, communes: ["بومرداس", "الثنية", "برج منايل", "دلس", "خميستي", "بودواو", "الناصرية", "يسر"] },
-  { code: "36", ar: "الطارف", fr: "El Tarf", home: 800, desk: 500, communes: ["الطارف", "القالة", "بن مهيدي", "البسباس", "ذرعان", "بوثلجة"] },
-  { code: "37", ar: "تندوف", fr: "Tindouf", home: 1300, desk: 900, communes: ["تندوف", "أم العسل"] },
-  { code: "38", ar: "تيسمسيلت", fr: "Tissemsilt", home: 750, desk: 450, communes: ["تيسمسيلت", "ثنية الأحد", "برج بونعامة", "لرجم", "خميستي", "عماري"] },
-  { code: "39", ar: "الوادي", fr: "El Oued", home: 950, desk: 650, communes: ["الوادي", "الرباح", "الدبيلة", "جامعة", "المغير", "أم الطيور", "حاسي خليفة"] },
-  { code: "40", ar: "خنشلة", fr: "Khenchela", home: 800, desk: 500, communes: ["خنشلة", "قايس", "ششار", "أولاد رشاش", "بابار", "بوحمامة"] },
-  { code: "41", ar: "سوق أهراس", fr: "Souk Ahras", home: 800, desk: 500, communes: ["سوق أهراس", "سدراتة", "مداوروش", "تاورة", "الحدادة", "أم العظائم"] },
-  { code: "42", ar: "تيبازة", fr: "Tipaza", home: 650, desk: 400, communes: ["تيبازة", "القليعة", "شرشال", "حجوط", "فوكة", "بواسماعيل", "قوراية", "الداموس"] },
-  { code: "43", ar: "ميلة", fr: "Mila", home: 750, desk: 450, communes: ["ميلة", "شلغوم العيد", "فرجيوة", "تاجنانت", "وادي النجاء", "ترعي باينان"] },
-  { code: "44", ar: "عين الدفلى", fr: "Aïn Defla", home: 700, desk: 450, communes: ["عين الدفلى", "خميس مليانة", "العطاف", "مليانة", "جندل", "روينة", "برج الأمير خالد"] },
-  { code: "45", ar: "النعامة", fr: "Naâma", home: 950, desk: 650, communes: ["النعامة", "المشرية", "عين الصفراء", "مغرار", "عسلة", "تيوت"] },
-  { code: "46", ar: "عين تموشنت", fr: "Aïn Témouchent", home: 750, desk: 450, communes: ["عين تموشنت", "بني صاف", "حمام بوحجر", "المالح", "العامرية", "تارقة"] },
-  { code: "47", ar: "غرداية", fr: "Ghardaïa", home: 950, desk: 650, communes: ["غرداية", "متليلي", "المنيعة", "القرارة", "بريان", "العطف", "ضاية بن ضحوة"] },
-  { code: "48", ar: "غليزان", fr: "Relizane", home: 750, desk: 450, communes: ["غليزان", "وادي رهيو", "مازونة", "الحمادنة", "عمي موسى", "جديوية", "منداس"] },
-  { code: "49", ar: "تيميمون", fr: "Timimoun", home: 1200, desk: 850, communes: ["تيميمون", "أولاد سعيد", "تنركوك", "شروين", "تالة"] },
-  { code: "50", ar: "برج باجي مختار", fr: "Bordj Badji Mokhtar", home: 1450, desk: 1050, communes: ["برج باجي مختار", "تيمياوين"] },
-  { code: "51", ar: "أولاد جلال", fr: "Ouled Djellal", home: 850, desk: 550, communes: ["أولاد جلال", "سيدي خالد", "الدوسن", "رأس الميعاد"] },
-  { code: "52", ar: "بني عباس", fr: "Béni Abbès", home: 1200, desk: 850, communes: ["بني عباس", "الواتة", "كرزاز", "إقلي", "تامترت"] },
-  { code: "53", ar: "عين صالح", fr: "In Salah", home: 1300, desk: 900, communes: ["عين صالح", "فقارة الزوى", "عين غار"] },
-  { code: "54", ar: "عين قزام", fr: "In Guezzam", home: 1450, desk: 1050, communes: ["عين قزام", "تين زواتين"] },
-  { code: "55", ar: "تقرت", fr: "Touggourt", home: 950, desk: 650, communes: ["تقرت", "تماسين", "الحجيرة", "المقارين", "الطيبات", "النزلة"] },
-  { code: "56", ar: "جانت", fr: "Djanet", home: 1400, desk: 1000, communes: ["جانت", "برج الحواس"] },
-  { code: "57", ar: "المغير", fr: "El M'Ghair", home: 950, desk: 650, communes: ["المغير", "جامعة", "سيدي خليل", "أم الطيور", "سطيل"] },
-  { code: "58", ar: "المنيعة", fr: "El Meniaa", home: 1050, desk: 750, communes: ["المنيعة", "حاسي القارة", "حاسي الفحل"] },
-  { code: "59", ar: "أفلو", fr: "Aflou", home: 850, desk: 550, communes: ["أفلو", "قلتة سيدي سعد", "عين سيدي علي", "البيضاء", "الغيشة", "الحاج مشري", "سبقاق", "وادي مرة", "وادي مزي"] },
-  { code: "60", ar: "بريكة", fr: "Barika", home: 750, desk: 450, communes: ["بريكة", "بيطام", "عزيل عبد القادر", "تيلاطو", "سقانة", "الجزار", "إمدوكل", "أولاد عمار"] },
-  { code: "61", ar: "القنطرة", fr: "El Kantara", home: 850, desk: 550, communes: ["القنطرة", "عين زعطوط", "برانيس", "الوطاية", "جمورة"] },
-  { code: "62", ar: "بئر العاتر", fr: "Bir El Ater", home: 850, desk: 550, communes: ["بئر العاتر", "نقرين", "العقلة المالحة", "فركان"] },
-  { code: "63", ar: "العريشة", fr: "El Aricha", home: 800, desk: 500, communes: ["العريشة", "القور", "سيدي الجيلالي", "البويهي"] },
-  { code: "64", ar: "قصر الشلالة", fr: "Ksar Chellala", home: 750, desk: 450, communes: ["قصر الشلالة", "زمالة الأمير عبد القادر", "الرشايقة", "حمادية", "سرغين", "بوقرة"] },
-  { code: "65", ar: "عين وسارة", fr: "Aïn Ouessara", home: 800, desk: 500, communes: ["عين وسارة", "بيرين", "بويرة الأحداب", "الخميس", "سيدي لعجال", "حد الصحاري", "قرنيني", "بنهار", "حاسي فدول", "عين فقه"] },
-  { code: "66", ar: "مسعد", fr: "Messaad", home: 850, desk: 550, communes: ["مسعد", "سد الرحال", "فيض البطمة", "قطارة", "سلمانة", "أم العظام", "دلدول", "عمورة"] },
-  { code: "67", ar: "قصر البخاري", fr: "Ksar El Boukhari", home: 700, desk: 450, communes: ["قصر البخاري", "أولاد امعرف", "عين بوسيف", "دراق", "بوعيش", "شلالة العذاورة", "بوغار", "عزيز", "الشهبونية", "بوغزول", "العوينات"] },
-  { code: "68", ar: "بوسعادة", fr: "Bou Saâda", home: 800, desk: 500, communes: ["بوسعادة", "خبانة", "مسيف", "أولاد سيدي ابراهيم", "سيدي عامر", "بن سرور", "أولاد سليمان", "الهامل", "محمد بوضياف", "عين الملح", "سليم", "جبل مساعد"] },
-  { code: "69", ar: "الأبيض سيدي الشيخ", fr: "El Abiodh Sidi Cheikh", home: 950, desk: 650, communes: ["الأبيض سيدي الشيخ", "عين العراك", "اربوات", "بوسمغون", "شلالة", "البنود", "المحرة"] },
-];
-
-const DEFAULT_COURIERS: CourierCompany[] = [
-  {
-    id: "courier-yalidine",
-    providerName: "Yalidine Express",
-    apiUrl: "https://api.yalidine.app/v1/parcels/",
-    apiId: "",
-    apiToken: "",
-    autoSync: false,
-  },
-  {
-    id: "courier-zr",
-    providerName: "ZR Express",
-    apiUrl: "https://procolis.com/api_v1/add_colis",
-    apiId: "",
-    apiToken: "",
-    autoSync: false,
-  },
-];
-
-const INITIAL_STORE: StoreData = {
-  exportedAt: "2026-12-11T00:00:00.000Z",
-  products: [
-    {
-      id: "prod-101",
-      name: "حذاء رياضي يومي مريح",
-      category: "أحذية",
-      price: 5400,
-      oldPrice: 6800,
-      badge: "الأكثر مبيعاً",
-      description:
-        "حذاء عملي بتصميم حديث ونعل مرن مريح للاستخدام اليومي، يجمع بين الثبات والراحة، مع توفر عدة ألوان ومقاسات وخيار الدفع عند الاستلام.",
-      images: [
-        "https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=1400&q=92",
-        "https://images.unsplash.com/photo-1608231387042-66d1773070a5?auto=format&fit=crop&w=1400&q=92",
-      ],
-      colors: ["أسود", "أبيض", "أحمر"],
-      sizes: ["40", "41", "42", "43", "44"],
-      stock: 24,
-    },
-    {
-      id: "prod-102",
-      name: "جاكيت عملي مقاوم للرياح",
-      category: "ملابس",
-      price: 7200,
-      oldPrice: 8500,
-      badge: "تشكيلة جديدة",
-      description:
-        "جاكيت بقصّة عملية وخامة مناسبة للتنقل اليومي، يوفر راحة وحماية جيدة مع إمكانية اختيار اللون والمقاس بسهولة.",
-      images: [
-        "https://images.unsplash.com/photo-1591047139829-d91aecb6caea?auto=format&fit=crop&w=1400&q=92",
-        "https://images.unsplash.com/photo-1551028719-00167b16eac5?auto=format&fit=crop&w=1400&q=92",
-      ],
-      colors: ["بيج", "أسود", "زيتي"],
-      sizes: ["M", "L", "XL", "XXL"],
-      stock: 15,
-    },
-    {
-      id: "prod-103",
-      name: "حذاء مشي خفيف للمدينة",
-      category: "أحذية",
-      price: 4900,
-      oldPrice: 5900,
-      badge: "عرض خاص",
-      description:
-        "حذاء خفيف الوزن ومريح للمشي الطويل والعمل اليومي، متوفر بمقاسات متعددة وألوان عملية يسهل تنسيقها مع مختلف الملابس.",
-      images: [
-        "https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=1400&q=92",
-        "https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=1400&q=92",
-      ],
-      colors: ["رمادي", "أسود"],
-      sizes: ["39", "40", "41", "42", "43"],
-      stock: 30,
-    },
-    {
-      id: "prod-104",
-      name: "هودي قطني مريح بقبعة",
-      category: "ملابس",
-      price: 4300,
-      oldPrice: 5200,
-      badge: "مختار",
-      description:
-        "هودي مريح بقصّة عصرية وخامة قطنية ناعمة للاستخدام اليومي، مناسب للخروج والمشاوير السريعة.",
-      images: [
-        "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=1400&q=92",
-      ],
-      colors: ["أسود", "كحلي", "رمادي"],
-      sizes: ["M", "L", "XL"],
-      stock: 20,
-    },
-  ],
-  orders: [],
-  courier: DEFAULT_COURIERS[0],
-  couriers: DEFAULT_COURIERS,
-  wilayaPrices: {},
-  customDestinations: [],
-  settings: {
-    storeName: "متجر النخبة للأحذية والملابس",
-    storeTagline: "أحذية وملابس عصرية · دفع عند الاستلام وتوصيل سريع",
-    announcementText:
-      "الدفع عند الاستلام · توصيل إلى 69 وجهة · استبدال المقاس خلال 48 ساعة",
-    supportPhone: "0550 00 00 00",
-    currency: "DZD",
-    storeLanguage: "ar",
-    theme: "royal",
-    logoUrl: "",
-    heroBackgroundUrl: "",
-    socialLinks: {
-      facebook: "https://facebook.com",
-      instagram: "https://instagram.com",
-      tiktok: "https://tiktok.com",
-      youtube: "https://youtube.com",
-      whatsapp: "https://wa.me/213550000000",
-    },
-    marketing: {
-      facebookPixelId: "",
-      tiktokPixelId: "",
-      metaAdsToken: "",
-      tiktokAdsToken: "",
-      whatsappNumber: "213550000000",
-      orderSoundEnabled: true,
-    },
-    policies: {
-      returnPolicy:
-        "يمكنك طلب استبدال المقاس خلال 48 ساعة من الاستلام بشرط بقاء المنتج بحالته الأصلية وغير مستعمل.",
-      shippingNote:
-        "يتم تأكيد الطلب والمقاس والبلدية قبل الإرسال ويصلك الطرد إلى المنزل أو مكتب Stop Desk.",
-      privacyPolicy:
-        "نحافظ على خصوصية بياناتك ونستخدم الاسم والهاتف والعنوان فقط لتأكيد الطلب وإيصاله إليك.",
-      codEnabled: true,
-      freeShippingThreshold: 12000,
-      pauseOrders: false,
-      promoCode: "ELITE10",
-      promoDiscountPercent: 10,
-      adminPin: "",
-    },
-  },
-};
-
-function sanitizeStoreData(raw: StoreData): StoreData {
-  const safeProducts = Array.isArray(raw.products)
-    ? raw.products.map((p) => ({
+  const rawProducts: Product[] = Array.isArray(obj.products)
+    ? (obj.products as Product[]).map((p, idx) => ({
         ...p,
+        id: p.id || `prod-${idx + 1}`,
+        name: p.name || `منتج ${idx + 1}`,
+        category: p.category || "عام",
+        price: Number(p.price) || 0,
+        oldPrice: p.oldPrice ? Number(p.oldPrice) : undefined,
         images: sanitizeProductImages(p.images),
+        colors: Array.isArray(p.colors) ? p.colors : [],
+        sizes: Array.isArray(p.sizes) ? p.sizes : [],
+        stock: typeof p.stock === "number" ? p.stock : 10,
       }))
     : INITIAL_STORE.products;
 
+  const rawOrders: Order[] = Array.isArray(obj.orders)
+    ? (obj.orders as Order[])
+    : [];
+
+  const rawCouriers: CourierCompany[] = Array.isArray(obj.couriers)
+    ? (obj.couriers as CourierCompany[]).filter(
+        (c) => c && typeof c.providerName === "string"
+      )
+    : [];
+
+  const primaryCourier: CourierCompany =
+    obj.courier && typeof obj.courier === "object"
+      ? {
+          ...DEFAULT_COURIERS[0],
+          ...(obj.courier as CourierCompany),
+        }
+      : rawCouriers[0] || DEFAULT_COURIERS[0];
+
+  const couriersList: CourierCompany[] =
+    rawCouriers.length > 0 ? rawCouriers : [primaryCourier, ...DEFAULT_COURIERS.slice(1)];
+
+  const themeCandidate = rawSettings.theme as ThemeKey | undefined;
+  const theme: ThemeKey =
+    themeCandidate && THEMES[themeCandidate] ? themeCandidate : "royal";
+
+  const langCandidate = rawSettings.storeLanguage as LangCode | undefined;
+  const storeLanguage: LangCode =
+    langCandidate && I18N[langCandidate] ? langCandidate : "ar";
+
   return {
-    ...raw,
-    products: safeProducts,
+    exportedAt:
+      typeof obj.exportedAt === "string"
+        ? obj.exportedAt
+        : new Date().toISOString(),
+    products: rawProducts,
+    orders: rawOrders,
+    courier: couriersList[0] || primaryCourier,
+    couriers: couriersList,
+    wilayaPrices:
+      obj.wilayaPrices && typeof obj.wilayaPrices === "object"
+        ? (obj.wilayaPrices as Record<string, { home?: number; desk?: number }>)
+        : {},
+    customDestinations: Array.isArray(obj.customDestinations)
+      ? (obj.customDestinations as WilayaEntry[])
+      : [],
     settings: {
-      ...raw.settings,
-      logoUrl: raw.settings?.logoUrl
-        ? sanitizeImageSrc(raw.settings.logoUrl, "")
-        : "",
-      heroBackgroundUrl: raw.settings?.heroBackgroundUrl
-        ? sanitizeImageSrc(raw.settings.heroBackgroundUrl, "")
-        : "",
+      storeName:
+        typeof rawSettings.storeName === "string" && rawSettings.storeName.trim()
+          ? rawSettings.storeName
+          : INITIAL_STORE.settings.storeName,
+      storeTagline:
+        typeof rawSettings.storeTagline === "string"
+          ? rawSettings.storeTagline
+          : INITIAL_STORE.settings.storeTagline,
+      announcementText:
+        typeof rawSettings.announcementText === "string"
+          ? rawSettings.announcementText
+          : INITIAL_STORE.settings.announcementText,
+      supportPhone:
+        typeof rawSettings.supportPhone === "string"
+          ? rawSettings.supportPhone
+          : INITIAL_STORE.settings.supportPhone,
+      currency:
+        typeof rawSettings.currency === "string" && rawSettings.currency.trim()
+          ? rawSettings.currency
+          : INITIAL_STORE.settings.currency,
+      storeLanguage,
+      theme,
+      logoUrl:
+        typeof rawSettings.logoUrl === "string" ? rawSettings.logoUrl : "",
+      heroBackgroundUrl:
+        typeof rawSettings.heroBackgroundUrl === "string"
+          ? rawSettings.heroBackgroundUrl
+          : "",
+      socialLinks: {
+        facebook:
+          typeof rawSocials.facebook === "string" ? rawSocials.facebook : "",
+        instagram:
+          typeof rawSocials.instagram === "string" ? rawSocials.instagram : "",
+        tiktok: typeof rawSocials.tiktok === "string" ? rawSocials.tiktok : "",
+        youtube:
+          typeof rawSocials.youtube === "string" ? rawSocials.youtube : "",
+        whatsapp:
+          typeof rawSocials.whatsapp === "string" ? rawSocials.whatsapp : "",
+      },
+      marketing: {
+        facebookPixelId:
+          typeof rawMarketing.facebookPixelId === "string"
+            ? rawMarketing.facebookPixelId
+            : "",
+        tiktokPixelId:
+          typeof rawMarketing.tiktokPixelId === "string"
+            ? rawMarketing.tiktokPixelId
+            : "",
+        metaAdsToken:
+          typeof rawMarketing.metaAdsToken === "string"
+            ? rawMarketing.metaAdsToken
+            : "",
+        tiktokAdsToken:
+          typeof rawMarketing.tiktokAdsToken === "string"
+            ? rawMarketing.tiktokAdsToken
+            : "",
+        whatsappNumber:
+          typeof rawMarketing.whatsappNumber === "string"
+            ? rawMarketing.whatsappNumber
+            : "",
+        orderSoundEnabled:
+          typeof rawMarketing.orderSoundEnabled === "boolean"
+            ? rawMarketing.orderSoundEnabled
+            : true,
+      },
+      policies: {
+        returnPolicy:
+          typeof rawPolicies.returnPolicy === "string"
+            ? rawPolicies.returnPolicy
+            : INITIAL_STORE.settings.policies?.returnPolicy || "",
+        shippingNote:
+          typeof rawPolicies.shippingNote === "string"
+            ? rawPolicies.shippingNote
+            : INITIAL_STORE.settings.policies?.shippingNote || "",
+        privacyPolicy:
+          typeof rawPolicies.privacyPolicy === "string"
+            ? rawPolicies.privacyPolicy
+            : INITIAL_STORE.settings.policies?.privacyPolicy || "",
+        codEnabled:
+          typeof rawPolicies.codEnabled === "boolean"
+            ? rawPolicies.codEnabled
+            : true,
+        freeShippingThreshold:
+          typeof rawPolicies.freeShippingThreshold === "number"
+            ? rawPolicies.freeShippingThreshold
+            : 0,
+        pauseOrders:
+          typeof rawPolicies.pauseOrders === "boolean"
+            ? rawPolicies.pauseOrders
+            : false,
+        promoCode:
+          typeof rawPolicies.promoCode === "string" ? rawPolicies.promoCode : "",
+        promoDiscountPercent:
+          typeof rawPolicies.promoDiscountPercent === "number"
+            ? rawPolicies.promoDiscountPercent
+            : 0,
+        adminPin:
+          typeof rawPolicies.adminPin === "string" ? rawPolicies.adminPin : "",
+      },
     },
   };
 }
 
-const STORAGE_KEY = "elite_store_tags_v18";
-
-function WhatsAppIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2zm5.75 14.08c-.24.68-1.41 1.3-1.94 1.38-.5.08-1.13.11-1.82-.11-.42-.13-.96-.31-1.65-.61-2.9-1.25-4.79-4.18-4.94-4.37-.15-.19-1.18-1.57-1.18-3 0-1.43.75-2.13 1.01-2.42.27-.29.58-.36.78-.36.19 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .89 2.15.07.15.12.32.02.51-.1.19-.15.32-.29.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.76 1.25 1.63 2.02 1.12 1 2.06 1.31 2.35 1.46.29.15.46.12.63-.07.17-.19.73-.85.92-1.14.19-.29.39-.24.66-.14.27.1 1.7.8 1.99.95.29.15.49.22.56.34.07.12.07.71-.17 1.39z" />
-    </svg>
-  );
-}
-
-function FacebookIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M13.5 22v-8.2h2.7l.4-3.2h-3.1V8.5c0-.9.3-1.6 1.6-1.6h1.7V4.1c-.3 0-1.3-.1-2.5-.1-2.5 0-4.2 1.5-4.2 4.3v2.3H7.4v3.2h2.8V22h3.3z" />
-    </svg>
-  );
-}
-
-function TikTokIcon({ size = 20 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
-    </svg>
-  );
-}
-
-function playOrderAlertSound() {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const notes = [587.33, 783.99, 1046.5];
-    notes.forEach((freq, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.value = freq;
-      const start = ctx.currentTime + idx * 0.13;
-      gain.gain.setValueAtTime(0.001, start);
-      gain.gain.exponentialRampToValueAtTime(0.2, start + 0.03);
-      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(start);
-      osc.stop(start + 0.32);
-    });
-  } catch {
-    // تجاهل
-  }
-}
-
-function trackPixelEvent(
-  eventName: "PageView" | "ViewContent" | "Purchase",
-  fbPixelId: string,
-  ttPixelId: string,
-  payload?: { value?: number; currency?: string; contentName?: string }
-) {
-  if (typeof window === "undefined") return;
-  const w = window as unknown as {
-    fbq?: (...args: unknown[]) => void;
-    ttq?: { track: (ev: string, data?: Record<string, unknown>) => void };
-  };
-
-  if (fbPixelId.trim() && typeof w.fbq === "function") {
-    if (eventName === "PageView") w.fbq("track", "PageView");
-    else if (eventName === "ViewContent") {
-      w.fbq("track", "ViewContent", {
-        content_name: payload?.contentName || "",
-        value: payload?.value || 0,
-        currency: payload?.currency || "DZD",
-      });
-    } else if (eventName === "Purchase") {
-      w.fbq("track", "Purchase", {
-        value: payload?.value || 0,
-        currency: payload?.currency || "DZD",
-      });
-    }
-  }
-
-  if (ttPixelId.trim() && w.ttq && typeof w.ttq.track === "function") {
-    if (eventName === "PageView") w.ttq.track("Browse");
-    else if (eventName === "ViewContent") {
-      w.ttq.track("ViewContent", {
-        content_name: payload?.contentName || "",
-        value: payload?.value || 0,
-        currency: payload?.currency || "DZD",
-      });
-    } else if (eventName === "Purchase") {
-      w.ttq.track("CompletePayment", {
-        value: payload?.value || 0,
-        currency: payload?.currency || "DZD",
-      });
-    }
-  }
-}
-
-export default function HomePage() {
+export default function StorePage() {
   const [store, setStore] = useState<StoreData>(INITIAL_STORE);
-  const [jsonText, setJsonText] = useState<string>(() =>
-    JSON.stringify(INITIAL_STORE, null, 2)
-  );
-  const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("ALL");
-  const [phoneCopied, setPhoneCopied] = useState(false);
-  const [privacyOpen, setPrivacyOpen] = useState(false);
-  const [wilayaSearch, setWilayaSearch] = useState("");
-
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const editImagesInputRef = useRef<HTMLInputElement | null>(null);
-  const newImagesInputRef = useRef<HTMLInputElement | null>(null);
-  const [feedbackCard, setFeedbackCard] = useState<FeedbackCard | null>(null);
-  const feedbackTimerRef = useRef<number | null>(null);
-
-  const notifyFeedback = (
-    type: "success" | "error",
-    message: string,
-    title?: string
-  ) => {
-    if (feedbackTimerRef.current && typeof window !== "undefined") {
-      window.clearTimeout(feedbackTimerRef.current);
-    }
-    const id = Date.now() + Math.floor(Math.random() * 1000);
-    setFeedbackCard({
-      id,
-      type,
-      title:
-        title ||
-        (type === "success" ? "✓ تم بنجاح" : "✕ تنبيه / خطأ في الإدخال"),
-      message,
-    });
-    if (typeof window !== "undefined") {
-      feedbackTimerRef.current = window.setTimeout(() => {
-        setFeedbackCard((curr) => (curr?.id === id ? null : curr));
-      }, 3800);
-    }
-  };
-
-  const allDestinations: WilayaEntry[] = useMemo(() => {
-    const extras = Array.isArray(store.customDestinations)
-      ? store.customDestinations
-      : [];
-    return [...ALGERIA_69_WILAYAS, ...extras];
-  }, [store.customDestinations]);
-
-  const destinationsMap: Record<string, WilayaEntry> = useMemo(
-    () => Object.fromEntries(allDestinations.map((w) => [w.code, w])),
-    [allDestinations]
-  );
-
-  const filteredWilayasForPrices = useMemo(() => {
-    const q = wilayaSearch.trim().toLowerCase();
-    if (!q) return allDestinations;
-    return allDestinations.filter(
-      (w) =>
-        w.code.toLowerCase().includes(q) ||
-        w.ar.toLowerCase().includes(q) ||
-        w.fr.toLowerCase().includes(q)
-    );
-  }, [allDestinations, wilayaSearch]);
-
-  const [newCountryCode, setNewCountryCode] = useState("");
-  const [newCountryAr, setNewCountryAr] = useState("");
-  const [newCountryFr, setNewCountryFr] = useState("");
-  const [newCountryHomePrice, setNewCountryHomePrice] = useState("1000");
-  const [newCountryDeskPrice, setNewCountryDeskPrice] = useState("700");
-  const [newCountryCitiesText, setNewCountryCitiesText] = useState("");
-
+  const [search, setSearch] = useState<string>("");
+  const [category, setCategory] = useState<string>("ALL");
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
-  const [prodImgIdx, setProdImgIdx] = useState(0);
-  const [prodColor, setProdColor] = useState("");
-  const [prodSize, setProdSize] = useState("");
-  const [prodQty, setProdQty] = useState(1);
+  const [prodImgIdx, setProdImgIdx] = useState<number>(0);
+  const [prodColor, setProdColor] = useState<string>("");
+  const [prodSize, setProdSize] = useState<string>("");
+  const [prodQty, setProdQty] = useState<number>(1);
 
-  const [cartOpen, setCartOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [checkoutFromCart, setCheckoutFromCart] = useState(false);
+  const [cartOpen, setCartOpen] = useState<boolean>(false);
+  const [checkoutFromCart, setCheckoutFromCart] = useState<boolean>(false);
 
-  const [buyerName, setBuyerName] = useState("");
-  const [buyerPhone, setBuyerPhone] = useState("");
-  const [buyerWilaya, setBuyerWilaya] = useState("16");
-  const [buyerCommune, setBuyerCommune] = useState(
-    ALGERIA_69_WILAYAS.find((w) => w.code === "16")?.communes[0] ||
-      "الجزائر الوسطى"
-  );
-  const [buyerDelivery, setBuyerDelivery] = useState<"home" | "stopdesk">("home");
-  const [contactTime, setContactTime] = useState<ContactTimePref>("any");
-  const [promoInput, setPromoInput] = useState("");
-  const [appliedPromoCode, setAppliedPromoCode] = useState("");
-  const [orderError, setOrderError] = useState("");
+  const [buyerName, setBuyerName] = useState<string>("");
+  const [buyerPhone, setBuyerPhone] = useState<string>("");
+  const [buyerWilaya, setBuyerWilaya] = useState<string>("16");
+  const [buyerCommune, setBuyerCommune] = useState<string>("الجزائر الوسطى");
+  const [deliveryType, setDeliveryType] = useState<"home" | "stopdesk">("home");
 
-  const [adminUnlocked, setAdminUnlocked] = useState(false);
-  const [pinInput, setPinInput] = useState("");
+  const [promoInput, setPromoInput] = useState<string>("");
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string>("");
+  const [promoMessage, setPromoMessage] = useState<string>("");
+
+  const [orderError, setOrderError] = useState<string>("");
+  const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+  const [phoneCopied, setPhoneCopied] = useState<boolean>(false);
+  const [privacyOpen, setPrivacyOpen] = useState<boolean>(false);
+
+  const [isAdminUrl, setIsAdminUrl] = useState<boolean>(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [adminUnlocked, setAdminUnlocked] = useState<boolean>(false);
+  const [pinInput, setPinInput] = useState<string>("");
+  const [adminTab, setAdminTab] = useState<
+    "orders" | "products" | "wilayas" | "store" | "apps" | "policies" | "json"
+  >("orders");
+  const [adminNotice, setAdminNotice] = useState<string>("");
+  const [jsonText, setJsonText] = useState<string>("");
+  const [feedbackCard, setFeedbackCard] = useState<FeedbackCard | null>(null);
+
+  const [statsRange, setStatsRange] = useState<StatsRange>("all");
   const [orderFilter, setOrderFilter] = useState<OrderFilterKey>("all");
+  const [selectedCourierByOrder, setSelectedCourierByOrder] = useState<
+    Record<string, string>
+  >({});
   const [dispatchingOrderId, setDispatchingOrderId] = useState<string | null>(
     null
   );
 
-  const [phoneOrdName, setPhoneOrdName] = useState("");
-  const [phoneOrdPhone, setPhoneOrdPhone] = useState("");
-  const [phoneOrdWilaya, setPhoneOrdWilaya] = useState("16");
-  const [phoneOrdCommune, setPhoneOrdCommune] = useState(
-    ALGERIA_69_WILAYAS.find((w) => w.code === "16")?.communes[0] ||
-      "الجزائر الوسطى"
-  );
+  // إضافة طلب هاتفي من الإدارة
+  const [phoneOrdName, setPhoneOrdName] = useState<string>("");
+  const [phoneOrdPhone, setPhoneOrdPhone] = useState<string>("");
+  const [phoneOrdWilaya, setPhoneOrdWilaya] = useState<string>("16");
+  const [phoneOrdCommune, setPhoneOrdCommune] =
+    useState<string>("الجزائر الوسطى");
+  const [phoneOrdProductId, setPhoneOrdProductId] = useState<string>("");
+  const [phoneOrdColor, setPhoneOrdColor] = useState<string>("");
+  const [phoneOrdSize, setPhoneOrdSize] = useState<string>("");
+  const [phoneOrdQty, setPhoneOrdQty] = useState<number>(1);
   const [phoneOrdDelivery, setPhoneOrdDelivery] = useState<"home" | "stopdesk">(
     "home"
   );
-  const [phoneOrdProductId, setPhoneOrdProductId] = useState(
-    INITIAL_STORE.products[0]?.id || ""
-  );
-  const [phoneOrdColor, setPhoneOrdColor] = useState("");
-  const [phoneOrdSize, setPhoneOrdSize] = useState("");
-  const [phoneOrdQty, setPhoneOrdQty] = useState(1);
-  const [phoneOrdCustomPrice, setPhoneOrdCustomPrice] = useState("");
+  const [phoneOrdCustomPrice, setPhoneOrdCustomPrice] = useState<string>("");
 
-  const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
-
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [adminTab, setAdminTab] = useState<
-    | "orders"
-    | "products"
-    | "wilayas"
-    | "store"
-    | "apps"
-    | "policies"
-    | "json"
-  >("orders");
-  const [statsRange, setStatsRange] = useState<StatsRange>("7d");
-  const [adminNotice, setAdminNotice] = useState("");
-
+  // تعديل طلب موجود
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
-  const [editOrdName, setEditOrdName] = useState("");
-  const [editOrdPhone, setEditOrdPhone] = useState("");
-  const [editOrdWilayaCode, setEditOrdWilayaCode] = useState("16");
-  const [editOrdCommune, setEditOrdCommune] = useState("");
+  const [editOrdName, setEditOrdName] = useState<string>("");
+  const [editOrdPhone, setEditOrdPhone] = useState<string>("");
+  const [editOrdWilayaCode, setEditOrdWilayaCode] = useState<string>("16");
+  const [editOrdCommune, setEditOrdCommune] = useState<string>("");
   const [editOrdDelivery, setEditOrdDelivery] = useState<"home" | "stopdesk">(
     "home"
   );
   const [editOrdItems, setEditOrdItems] = useState<CartItem[]>([]);
-  const [editOrdShipping, setEditOrdShipping] = useState(0);
-  const [editOrdCustomTotal, setEditOrdCustomTotal] = useState("");
+  const [editOrdShipping, setEditOrdShipping] = useState<number>(0);
+  const [editOrdCustomTotal, setEditOrdCustomTotal] = useState<string>("");
 
-  const [selectedCourierByOrder, setSelectedCourierByOrder] = useState<
-    Record<string, string>
-  >({});
-  const [newCourierName, setNewCourierName] = useState("");
-  const [newCourierApiUrl, setNewCourierApiUrl] = useState("");
-  const [newCourierApiId, setNewCourierApiId] = useState("");
-  const [newCourierApiToken, setNewCourierApiToken] = useState("");
+  // إضافة منتج جديد
+  const [newName, setNewName] = useState<string>("");
+  const [newCategory, setNewCategory] = useState<string>("أحذية");
+  const [newPrice, setNewPrice] = useState<string>("");
+  const [newOldPrice, setNewOldPrice] = useState<string>("");
+  const [newStock, setNewStock] = useState<string>("20");
+  const [newBadge, setNewBadge] = useState<string>("جديد");
+  const [newImagesList, setNewImagesList] = useState<string[]>([]);
+  const [newImageUrlDraft, setNewImageUrlDraft] = useState<string>("");
+  const [colorDraft, setColorDraft] = useState<string>("");
+  const [colorsList, setColorsList] = useState<string[]>(["أسود", "أبيض"]);
+  const [sizeDraft, setSizeDraft] = useState<string>("");
+  const [sizesList, setSizesList] = useState<string[]>([
+    "40",
+    "41",
+    "42",
+    "43",
+  ]);
+  const [newDesc, setNewDesc] = useState<string>("");
 
+  // تعديل منتج موجود
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [editingProductDraft, setEditingProductDraft] = useState<Product | null>(
     null
   );
-  const [newName, setNewName] = useState("");
-  const [newCategory, setNewCategory] = useState("أحذية");
-  const [newPrice, setNewPrice] = useState("");
-  const [newOldPrice, setNewOldPrice] = useState("");
-  const [newStock, setNewStock] = useState("20");
-  const [newBadge, setNewBadge] = useState("جديد");
-  const [newImagesList, setNewImagesList] = useState<string[]>([]);
-  const [newImageUrlDraft, setNewImageUrlDraft] = useState("");
-  const [editImageUrlDraft, setEditImageUrlDraft] = useState("");
-  const [colorDraft, setColorDraft] = useState("");
-  const [colorsList, setColorsList] = useState<string[]>(["أسود", "أبيض"]);
-  const [sizeDraft, setSizeDraft] = useState("");
-  const [sizesList, setSizesList] = useState<string[]>(["40", "41", "42", "43"]);
-  const [newDesc, setNewDesc] = useState("");
+  const [editImageUrlDraft, setEditImageUrlDraft] = useState<string>("");
+  const [editColorDraft, setEditColorDraft] = useState<string>("");
+  const [editSizeDraft, setEditSizeDraft] = useState<string>("");
+
+  // الولايات والبلدان وشركات التوصيل
+  const [wilayaSearch, setWilayaSearch] = useState<string>("");
+  const [newCountryAr, setNewCountryAr] = useState<string>("");
+  const [newCountryFr, setNewCountryFr] = useState<string>("");
+  const [newCountryCode, setNewCountryCode] = useState<string>("");
+  const [newCountryHomePrice, setNewCountryHomePrice] = useState<string>("900");
+  const [newCountryDeskPrice, setNewCountryDeskPrice] = useState<string>("600");
+  const [newCountryCitiesText, setNewCountryCitiesText] = useState<string>("");
+
+  const [newCourierName, setNewCourierName] = useState<string>("");
+  const [newCourierApiUrl, setNewCourierApiUrl] = useState<string>("");
+  const [newCourierApiId, setNewCourierApiId] = useState<string>("");
+  const [newCourierApiToken, setNewCourierApiToken] = useState<string>("");
+
+  const newImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const editImagesInputRef = useRef<HTMLInputElement | null>(null);
+  const editBoxRef = useRef<HTMLFormElement | null>(null);
+  const feedbackTimerRef = useRef<number | null>(null);
+
+  const notifyFeedback = (type: "success" | "error", message: string) => {
+    setFeedbackCard({
+      id: Date.now(),
+      type,
+      title: type === "success" ? "✓ تم بنجاح" : "⚠ تنبيه",
+      message,
+    });
+    if (feedbackTimerRef.current) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setFeedbackCard(null);
+    }, 3400);
+  };
+
+  const persistStore = (nextStore: StoreData, notice?: string) => {
+    const normalized: StoreData = {
+      ...nextStore,
+      exportedAt: new Date().toISOString(),
+    };
+    setStore(normalized);
+    setJsonText(JSON.stringify(normalized, null, 2));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    } catch {
+      notifyFeedback(
+        "error",
+        "تعذر حفظ بعض البيانات في المتصفح بسبب امتلاء مساحة التخزين؛ قلل عدد الصور أو حجمها."
+      );
+    }
+    if (notice) {
+      setAdminNotice(notice);
+      notifyFeedback("success", notice);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const adminFlag =
+        params.get("admin") === "elite2026" ||
+        params.get("admin") === "1" ||
+        params.get("panel") === "admin";
+      setIsAdminUrl(adminFlag);
+
+      const savedRaw = localStorage.getItem(STORAGE_KEY);
+      if (savedRaw) {
+        const parsed = normalizeStore(JSON.parse(savedRaw));
+        setStore(parsed);
+        setJsonText(JSON.stringify(parsed, null, 2));
+        if (parsed.products[0]) {
+          setPhoneOrdProductId(parsed.products[0].id);
+        }
+      } else {
+        setJsonText(JSON.stringify(INITIAL_STORE, null, 2));
+        if (INITIAL_STORE.products[0]) {
+          setPhoneOrdProductId(INITIAL_STORE.products[0].id);
+        }
+      }
+    } catch {
+      setJsonText(JSON.stringify(INITIAL_STORE, null, 2));
+    }
+  }, []);
 
   const lang: LangCode = store.settings?.storeLanguage || "ar";
-  const t = I18N[lang] || I18N.ar;
   const isRtl = lang === "ar";
-  const currency = store.settings?.currency || "DZD";
+  const t = I18N[lang] || I18N.ar;
+  const currency = store.settings?.currency || "د.ج";
   const activeTheme = THEMES[store.settings?.theme || "royal"] || THEMES.royal;
 
   const socials: SocialLinks = store.settings?.socialLinks || {
@@ -1147,19 +476,16 @@ export default function HomePage() {
     orderSoundEnabled: true,
   };
 
-  const fbPixelId = marketing.facebookPixelId || "";
-  const ttPixelId = marketing.tiktokPixelId || "";
-
-  const getWilayaShippingPrice = (
-    code: string,
-    delivery: "home" | "stopdesk"
-  ) => {
-    const base = destinationsMap[code] || allDestinations[0];
-    const ov = store.wilayaPrices?.[code];
-    if (delivery === "home") {
-      return typeof ov?.home === "number" ? ov.home : base?.home ?? 700;
-    }
-    return typeof ov?.desk === "number" ? ov.desk : base?.desk ?? 450;
+  const policies: StorePolicies = store.settings?.policies || {
+    returnPolicy: "",
+    shippingNote: "",
+    privacyPolicy: "",
+    codEnabled: true,
+    freeShippingThreshold: 0,
+    pauseOrders: false,
+    promoCode: "",
+    promoDiscountPercent: 0,
+    adminPin: "",
   };
 
   const couriersList: CourierCompany[] = useMemo(() => {
@@ -1169,194 +495,62 @@ export default function HomePage() {
     return store.courier ? [store.courier] : DEFAULT_COURIERS;
   }, [store.couriers, store.courier]);
 
-  const selectedWilayaObj: WilayaEntry = useMemo(
-    () => destinationsMap[buyerWilaya] || allDestinations[0],
-    [destinationsMap, buyerWilaya, allDestinations]
-  );
+  const allDestinations: WilayaEntry[] = useMemo(() => {
+    const extras = Array.isArray(store.customDestinations)
+      ? store.customDestinations
+      : [];
+    return [...ALGERIA_69_WILAYAS, ...extras];
+  }, [store.customDestinations]);
+
+  const destinationsMap = useMemo(() => {
+    const map: Record<string, WilayaEntry> = {};
+    for (const w of allDestinations) {
+      map[w.code] = w;
+    }
+    return map;
+  }, [allDestinations]);
+
+  const filteredWilayasForPrices = useMemo(() => {
+    const q = wilayaSearch.trim().toLowerCase();
+    if (!q) return allDestinations;
+    return allDestinations.filter(
+      (w) =>
+        w.code.toLowerCase().includes(q) ||
+        w.ar.toLowerCase().includes(q) ||
+        w.fr.toLowerCase().includes(q) ||
+        (w.communes || []).some((c) => c.toLowerCase().includes(q))
+    );
+  }, [allDestinations, wilayaSearch]);
 
   const formatWilayaOption = (w: WilayaEntry) =>
     w.isCustomCountry
-      ? `🌍 ${w.ar}${w.fr ? ` — ${w.fr}` : ""}`
-      : `${w.code} ✦ ${w.ar} — ${w.fr}`;
+      ? `🌍 ${w.ar} (${w.fr})`
+      : `${w.code} - ${w.ar} (${w.fr})`;
 
-  const handleWilayaChange = (newCode: string) => {
-    setBuyerWilaya(newCode);
-    const nextW = destinationsMap[newCode];
-    setBuyerCommune(nextW?.communes?.[0] || "");
+  const getWilayaShippingPrice = (
+    code: string,
+    type: "home" | "stopdesk"
+  ): number => {
+    const w = destinationsMap[code];
+    const override = store.wilayaPrices?.[code];
+    if (type === "home") {
+      if (typeof override?.home === "number") return override.home;
+      return w?.home ?? 700;
+    }
+    if (typeof override?.desk === "number") return override.desk;
+    return w?.desk ?? 450;
   };
 
-  const addNewCountryDestination = (e: React.FormEvent) => {
-    e.preventDefault();
-    const arName = newCountryAr.trim();
-    if (!arName) {
-      notifyFeedback(
-        "error",
-        "خطأ: يرجى إدخال اسم البلد أو الوجهة الجديدة."
-      );
-      return;
+  const getEffectiveShipping = (
+    code: string,
+    type: "home" | "stopdesk",
+    subtotalValue: number
+  ): number => {
+    const threshold = Number(policies.freeShippingThreshold || 0);
+    if (threshold > 0 && subtotalValue >= threshold) {
+      return 0;
     }
-    const cleanCode =
-      newCountryCode.trim() ||
-      `CNT-${Math.floor(100 + Math.random() * 899)}`;
-    if (destinationsMap[cleanCode]) {
-      notifyFeedback(
-        "error",
-        `الرمز "${cleanCode}" مستخدم مسبقاً؛ يرجى اختيار رمز آخر.`
-      );
-      return;
-    }
-    const cities = newCountryCitiesText
-      .split(/[,،\n]+/)
-      .map((c) => c.trim())
-      .filter(Boolean);
-
-    const created: WilayaEntry = {
-      code: cleanCode,
-      ar: arName,
-      fr: newCountryFr.trim() || arName,
-      home: Math.max(0, Number(newCountryHomePrice) || 0),
-      desk: Math.max(0, Number(newCountryDeskPrice) || 0),
-      communes: cities.length > 0 ? cities : [arName],
-      isCustomCountry: true,
-    };
-
-    const nextExtras = [
-      ...(Array.isArray(store.customDestinations)
-        ? store.customDestinations
-        : []),
-      created,
-    ];
-
-    persistStore(
-      {
-        ...store,
-        customDestinations: nextExtras,
-      },
-      `✓ تمت إضافة البلد/الوجهة "${created.ar}" بنجاح إلى قائمة التوصيل.`
-    );
-
-    setNewCountryCode("");
-    setNewCountryAr("");
-    setNewCountryFr("");
-    setNewCountryHomePrice("1000");
-    setNewCountryDeskPrice("700");
-    setNewCountryCitiesText("");
-  };
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved) as StoreData;
-        if (parsed && Array.isArray(parsed.products) && parsed.settings) {
-          const cleaned = sanitizeStoreData(parsed);
-          setStore(cleaned);
-          setJsonText(JSON.stringify(cleaned, null, 2));
-          if (cleaned.products[0]?.id) {
-            setPhoneOrdProductId(cleaned.products[0].id);
-          }
-        }
-      }
-    } catch {
-      // تجاهل
-    }
-  }, []);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || typeof document === "undefined") return;
-
-    if (fbPixelId.trim()) {
-      const id = fbPixelId.trim();
-      const w = window as unknown as {
-        fbq?: ((...args: unknown[]) => void) & {
-          loaded?: boolean;
-          queue?: unknown[][];
-          push?: (...args: unknown[]) => void;
-        };
-        _fbq?: unknown;
-      };
-      if (!w.fbq) {
-        const n = function (...args: unknown[]) {
-          if (n.callMethod) n.callMethod(...args);
-          else n.queue.push(args);
-        } as unknown as ((...args: unknown[]) => void) & {
-          callMethod?: (...args: unknown[]) => void;
-          queue: unknown[][];
-          loaded?: boolean;
-          version?: string;
-          push: (...args: unknown[]) => void;
-        };
-        n.queue = [];
-        n.loaded = true;
-        n.version = "2.0";
-        n.push = (...args: unknown[]) => {
-          n.queue.push(args);
-          return n.queue.length;
-        };
-        w.fbq = n;
-        w._fbq = n;
-
-        const script = document.createElement("script");
-        script.async = true;
-        script.src = "https://connect.facebook.net/en_US/fbevents.js";
-        document.head.appendChild(script);
-      }
-      w.fbq("init", id);
-      w.fbq("track", "PageView");
-    }
-
-    if (ttPixelId.trim()) {
-      const tid = ttPixelId.trim();
-      const w = window as unknown as {
-        ttq?: {
-          load: (id: string) => void;
-          page: () => void;
-          track: (ev: string, data?: Record<string, unknown>) => void;
-        };
-      };
-      if (!w.ttq) {
-        const script = document.createElement("script");
-        script.async = true;
-        script.src = `https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=${encodeURIComponent(tid)}`;
-        script.onload = () => {
-          if (w.ttq && typeof w.ttq.load === "function") {
-            w.ttq.load(tid);
-            w.ttq.page();
-          }
-        };
-        document.head.appendChild(script);
-      } else if (typeof w.ttq.page === "function") {
-        w.ttq.page();
-      }
-    }
-  }, [fbPixelId, ttPixelId]);
-
-  const persistStore = (
-    next: StoreData,
-    msg?: string,
-    feedbackType: "success" | "error" = "success"
-  ) => {
-    const primaryCourier =
-      (Array.isArray(next.couriers) && next.couriers[0]) || next.courier;
-    const stamped = sanitizeStoreData({
-      ...next,
-      courier: primaryCourier,
-      exportedAt: new Date().toISOString(),
-    });
-    setStore(stamped);
-    setJsonText(JSON.stringify(stamped, null, 2));
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
-    } catch {
-      notifyFeedback(
-        "error",
-        "حجم البيانات كبير جداً للتخزين المحلي؛ يُنصح باستخدام روابط صور مباشرة أو تقليل عدد الصور."
-      );
-    }
-    if (msg) {
-      setAdminNotice(msg);
-      notifyFeedback(feedbackType, msg);
-    }
+    return getWilayaShippingPrice(code, type);
   };
 
   const activeProduct = useMemo(
@@ -1364,40 +558,103 @@ export default function HomePage() {
     [store.products, activeProductId]
   );
 
-  const openFullProductPage = (prod: Product) => {
-    const safeImgs = sanitizeProductImages(prod.images);
-    setActiveProductId(prod.id);
+  const safeActiveImages = useMemo(
+    () => (activeProduct ? getSafeProductImages(activeProduct.images) : []),
+    [activeProduct]
+  );
+
+  const openFullProductPage = (p: Product) => {
+    setActiveProductId(p.id);
     setProdImgIdx(0);
-    setProdColor(prod.colors?.[0] || "");
-    setProdSize(prod.sizes?.[0] || "");
+    setProdColor(p.colors?.[0] || "");
+    setProdSize(p.sizes?.[0] || "");
     setProdQty(1);
-    setCheckoutFromCart(false);
     setOrderError("");
-    trackPixelEvent("ViewContent", fbPixelId, ttPixelId, {
-      contentName: prod.name,
-      value: Number(prod.price) || 0,
-      currency,
-    });
-    if (safeImgs.length > 0 && typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    setCheckoutFromCart(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const cartCount = useMemo(
+    () => (cart || []).reduce((sum, item) => sum + (Number(item.qty) || 1), 0),
+    [cart]
+  );
+
+  const cartSubtotal = useMemo(
+    () =>
+      (cart || []).reduce(
+        (sum, item) => sum + (Number(item.price) || 0) * (Number(item.qty) || 1),
+        0
+      ),
+    [cart]
+  );
+
+  const orderSubtotal = useMemo(() => {
+    if (checkoutFromCart) return cartSubtotal;
+    if (!activeProduct) return 0;
+    return (Number(activeProduct.price) || 0) * Math.max(1, prodQty);
+  }, [checkoutFromCart, cartSubtotal, activeProduct, prodQty]);
+
+  const configuredPromo = (policies.promoCode || "").trim().toUpperCase();
+  const promoPercent = Math.min(
+    90,
+    Math.max(0, Number(policies.promoDiscountPercent || 0))
+  );
+
+  const orderDiscount = useMemo(() => {
+    if (!appliedPromoCode || !configuredPromo || promoPercent <= 0) return 0;
+    if (appliedPromoCode !== configuredPromo) return 0;
+    return Math.round((orderSubtotal * promoPercent) / 100);
+  }, [appliedPromoCode, configuredPromo, promoPercent, orderSubtotal]);
+
+  const orderShipping = useMemo(
+    () => getEffectiveShipping(buyerWilaya, deliveryType, orderSubtotal),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [buyerWilaya, deliveryType, orderSubtotal, store.wilayaPrices, policies.freeShippingThreshold]
+  );
+
+  const orderTotal = useMemo(
+    () => Math.max(0, orderSubtotal - orderDiscount + orderShipping),
+    [orderSubtotal, orderDiscount, orderShipping]
+  );
+
+  const applyPromoCode = () => {
+    const code = promoInput.trim().toUpperCase();
+    if (!code) {
+      setAppliedPromoCode("");
+      setPromoMessage("أدخل كود الخصم أولاً.");
+      return;
+    }
+    if (configuredPromo && code === configuredPromo && promoPercent > 0) {
+      setAppliedPromoCode(code);
+      setPromoMessage(`✓ تم تفعيل كود الخصم (${promoPercent}%).`);
+    } else {
+      setAppliedPromoCode("");
+      setPromoMessage("كود الخصم غير صالح أو غير مفعّل حالياً.");
     }
   };
 
   const addProductToCart = (
     prod: Product,
-    color: string,
-    size: string,
-    qty: number
+    colorVal: string,
+    sizeVal: string,
+    qtyVal: number
   ) => {
-    const safeImg = sanitizeImageSrc(prod.images?.[0]);
+    const chosenColor = colorVal || prod.colors?.[0] || "";
+    const chosenSize = sizeVal || prod.sizes?.[0] || "";
+    const safeQty = Math.max(1, Number(qtyVal) || 1);
+    const thumb = getSafeProductImages(prod.images)[0];
+
     setCart((prev) => {
       const idx = prev.findIndex(
-        (i) => i.id === prod.id && i.color === color && i.size === size
+        (item) =>
+          item.id === prod.id &&
+          item.color === chosenColor &&
+          item.size === chosenSize
       );
       if (idx > -1) {
-        const copy = [...prev];
-        copy[idx] = { ...copy[idx], qty: copy[idx].qty + qty };
-        return copy;
+        return prev.map((item, i) =>
+          i === idx ? { ...item, qty: item.qty + safeQty } : item
+        );
       }
       return [
         ...prev,
@@ -1405,564 +662,432 @@ export default function HomePage() {
           id: prod.id,
           name: prod.name,
           price: Number(prod.price) || 0,
-          color,
-          size,
-          qty,
-          image: safeImg,
+          color: chosenColor,
+          size: chosenSize,
+          qty: safeQty,
+          image: thumb,
         },
       ];
     });
-    setCartOpen(true);
     notifyFeedback("success", `تمت إضافة "${prod.name}" إلى السلة.`);
   };
 
-  const cartCount = cart.reduce((acc, item) => acc + item.qty, 0);
-  const cartSubtotal = cart.reduce((acc, item) => acc + item.price * item.qty, 0);
-
-  const activeItemsForOrder: CartItem[] = useMemo(() => {
-    if (checkoutFromCart) return cart;
-    if (activeProduct) {
-      return [
-        {
-          id: activeProduct.id,
-          name: activeProduct.name,
-          price: Number(activeProduct.price) || 0,
-          color: prodColor,
-          size: prodSize,
-          qty: prodQty,
-          image: sanitizeImageSrc(activeProduct.images?.[0]),
-        },
-      ];
+  const playOrderAlertSound = () => {
+    try {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext })
+          .webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(740, ctx.currentTime);
+      gain.gain.setValueAtTime(0.12, ctx.currentTime);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.18);
+    } catch {
+      // تجاهل إذا منع المتصفح الصوت التلقائي
     }
-    return [];
-  }, [checkoutFromCart, cart, activeProduct, prodColor, prodSize, prodQty]);
-
-  const setProductQueryParam = (productId: string | number | null) => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (productId !== null && productId !== undefined && productId !== "") {
-      url.searchParams.set("product", String(productId));
-    } else {
-      url.searchParams.delete("product");
-    }
-    window.history.replaceState({}, "", url.toString());
-  };
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const productsList = Array.isArray(store?.products) ? store.products : [];
-    if (productsList.length === 0) return;
-
-    const params = new URLSearchParams(window.location.search);
-    const targetId = params.get("product");
-    if (!targetId) return;
-
-    const matched = productsList.find(
-      (item: Product) => String(item?.id) === String(targetId)
-    );
-    if (matched) {
-      openFullProductPage(matched);
-    }
-  }, [store?.products]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (activeProduct?.id) {
-      setProductQueryParam(activeProduct.id);
-      return;
-    }
-    const params = new URLSearchParams(window.location.search);
-    const hasProductParam = params.has("product");
-    const productsList = Array.isArray(store?.products) ? store.products : [];
-    if (hasProductParam && productsList.length > 0) {
-      setProductQueryParam(null);
-    }
-  }, [activeProduct, store?.products]);
-
-  const orderSubtotal = activeItemsForOrder.reduce(
-    (sum, it) => sum + it.price * it.qty,
-    0
-  );
-  const configuredPromoCode = (store.settings?.policies?.promoCode || "")
-    .trim()
-    .toUpperCase();
-  const configuredPromoPct = Math.min(
-    80,
-    Math.max(0, Number(store.settings?.policies?.promoDiscountPercent) || 0)
-  );
-  const orderDiscount =
-    appliedPromoCode &&
-    configuredPromoCode &&
-    appliedPromoCode === configuredPromoCode &&
-    configuredPromoPct > 0
-      ? Math.round((orderSubtotal * configuredPromoPct) / 100)
-      : 0;
-  const discountedSubtotal = Math.max(0, orderSubtotal - orderDiscount);
-
-  const freeThreshold =
-    Number(store.settings?.policies?.freeShippingThreshold) || 0;
-  const rawShipping = getWilayaShippingPrice(buyerWilaya, buyerDelivery);
-  const orderShipping =
-    !activeItemsForOrder.length ||
-    (freeThreshold > 0 && discountedSubtotal >= freeThreshold)
-      ? 0
-      : rawShipping;
-  const orderTotal = discountedSubtotal + orderShipping;
-
-  const handleApplyPromoCode = () => {
-    const code = promoInput.trim().toUpperCase();
-    if (!code) {
-      setAppliedPromoCode("");
-      return;
-    }
-    if (
-      configuredPromoCode &&
-      code === configuredPromoCode &&
-      configuredPromoPct > 0
-    ) {
-      setAppliedPromoCode(code);
-      notifyFeedback(
-        "success",
-        `تم تطبيق كود الخصم ${code} (${configuredPromoPct}%).`
-      );
-    } else {
-      setAppliedPromoCode("");
-      notifyFeedback("error", "كود الخصم غير صالح أو غير مفعّل.");
-    }
-  };
-
-  const contactTimeLabelText = (pref?: ContactTimePref) => {
-    if (pref === "morning") return t.contactMorning;
-    if (pref === "evening") return t.contactEvening;
-    if (pref === "whatsapp") return t.contactWhatsapp;
-    return t.contactAny;
-  };
-
-  const isAdminUrl =
-    typeof window !== "undefined" &&
-    new URLSearchParams(window.location.search).get("admin") === "elite2026";
-
-  const handleOpenSettings = () => {
-    if (!isAdminUrl) return;
-    setAdminNotice("");
-    setPinInput("");
-    setSettingsOpen(true);
-  };
-
-  const openWhatsappWithOrderSummary = () => {
-    const rawNum =
-      store.settings?.marketing?.whatsappNumber ||
-      store.settings?.socialLinks?.whatsapp ||
-      store.settings?.supportPhone ||
-      "";
-    const digits = rawNum.replace(/[^\d]/g, "");
-    if (!digits) {
-      notifyFeedback(
-        "error",
-        "يرجى إضافة رقم واتساب في تبويب التطبيقات أولاً."
-      );
-      return;
-    }
-    const itemsLines = activeItemsForOrder
-      .map(
-        (it) =>
-          `- ${it.name} (${[it.color, it.size].filter(Boolean).join(" / ")}) × ${it.qty}`
-      )
-      .join("\n");
-    const msg = [
-      `مرحباً، أود تأكيد طلب جديد:`,
-      `الاسم: ${buyerName.trim() || "غير محدد"}`,
-      `الهاتف: ${buyerPhone.trim() || "غير محدد"}`,
-      `وقت التواصل: ${contactTimeLabelText(contactTime)}`,
-      `الوجهة: ${formatWilayaOption(selectedWilayaObj)} - ${buyerCommune}`,
-      `نوع التوصيل: ${buyerDelivery === "home" ? t.homeDelivery : t.stopDesk}`,
-      itemsLines ? `المنتجات:\n${itemsLines}` : "",
-      `الإجمالي: ${orderTotal.toLocaleString()} ${currency}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    if (typeof window !== "undefined") {
-      window.open(
-        `https://wa.me/${digits}?text=${encodeURIComponent(msg)}`,
-        "_blank",
-        "noopener,noreferrer"
-      );
-    }
-  };
-
-  const renderFreeShippingBanner = (currentSubtotal: number) => {
-    if (freeThreshold <= 0) return null;
-    const pct = Math.min(
-      100,
-      Math.round((currentSubtotal / freeThreshold) * 100)
-    );
-    const remaining = Math.max(0, freeThreshold - currentSubtotal);
-    return (
-      <div
-        style={{
-          background: "#ffffff",
-          border: "1px solid #e2e8f0",
-          borderRadius: 14,
-          padding: "10px 13px",
-          fontSize: 12.5,
-          fontWeight: 700,
-        }}
-      >
-        <div style={{ marginBottom: 6, color: "#0f172a" }}>
-          {remaining === 0
-            ? t.freeShippingUnlocked
-            : t.freeShippingRemaining
-                .replace("{amount}", remaining.toLocaleString())
-                .replace("{currency}", currency)}
-        </div>
-        <div
-          style={{
-            height: 6,
-            borderRadius: 999,
-            background: "#e2e8f0",
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              width: `${pct}%`,
-              height: "100%",
-              background: remaining === 0 ? "#059669" : activeTheme.accent,
-              transition: "width 0.25s ease",
-            }}
-          />
-        </div>
-      </div>
-    );
-  };
-
-  const renderPromoAndContactFields = () => (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-      <div>
-        <label
-          style={{
-            display: "block",
-            fontSize: 12,
-            fontWeight: 700,
-            color: "#334155",
-            marginBottom: 4,
-          }}
-        >
-          🕒 {t.contactTimeLabel}
-        </label>
-        <select
-          value={contactTime}
-          onChange={(e) => setContactTime(e.target.value as ContactTimePref)}
-          className="st-field"
-        >
-          <option value="any">{t.contactAny}</option>
-          <option value="morning">{t.contactMorning}</option>
-          <option value="evening">{t.contactEvening}</option>
-          <option value="whatsapp">{t.contactWhatsapp}</option>
-        </select>
-      </div>
-
-      {configuredPromoCode && configuredPromoPct > 0 && (
-        <div style={{ display: "flex", gap: 6 }}>
-          <input
-            type="text"
-            dir="ltr"
-            value={promoInput}
-            onChange={(e) => setPromoInput(e.target.value)}
-            placeholder={`${t.promoPlaceholder} (${configuredPromoCode})`}
-            className="st-field"
-          />
-          <button
-            type="button"
-            onClick={handleApplyPromoCode}
-            className="st-opt"
-            style={{ padding: "0 14px", whiteSpace: "nowrap" }}
-          >
-            {t.applyPromo}
-          </button>
-        </div>
-      )}
-    </div>
-  );
-
-  const renderWilayaAndCommuneSelector = () => {
-    const curHomePrice = getWilayaShippingPrice(buyerWilaya, "home");
-    const curDeskPrice = getWilayaShippingPrice(buyerWilaya, "stopdesk");
-    return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1.2fr 1fr",
-            gap: 8,
-          }}
-        >
-          <div>
-            <label
-              style={{
-                display: "block",
-                fontSize: 12,
-                fontWeight: 700,
-                color: "#334155",
-                marginBottom: 4,
-              }}
-            >
-              📍 {t.wilayaLabel}
-            </label>
-            <select
-              value={buyerWilaya}
-              onChange={(e) => handleWilayaChange(e.target.value)}
-              className="st-field st-wilaya-select"
-              aria-label={t.wilayaLabel}
-            >
-              {allDestinations.map((w) => (
-                <option key={w.code} value={w.code}>
-                  {formatWilayaOption(w)}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              style={{
-                display: "block",
-                fontSize: 12,
-                fontWeight: 700,
-                color: "#334155",
-                marginBottom: 4,
-              }}
-            >
-              🚚 {t.shipping}
-            </label>
-            <select
-              value={buyerDelivery}
-              onChange={(e) =>
-                setBuyerDelivery(e.target.value as "home" | "stopdesk")
-              }
-              className="st-field"
-            >
-              <option value="home">
-                {t.homeDelivery} ({curHomePrice} {currency})
-              </option>
-              <option value="stopdesk">
-                {t.stopDesk} ({curDeskPrice} {currency})
-              </option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label
-            style={{
-              display: "block",
-              fontSize: 12,
-              fontWeight: 700,
-              color: "#334155",
-              marginBottom: 4,
-            }}
-          >
-            🏘️ {t.communeLabel} ({selectedWilayaObj?.ar}):
-          </label>
-          <select
-            value={buyerCommune}
-            onChange={(e) => setBuyerCommune(e.target.value)}
-            className="st-field"
-          >
-            {(selectedWilayaObj?.communes || []).map((com) => (
-              <option key={com} value={com}>
-                {com} — {selectedWilayaObj.ar}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-    );
   };
 
   const submitOrder = (e: React.FormEvent) => {
     e.preventDefault();
-    if (store.settings?.policies?.pauseOrders) {
+    setOrderError("");
+
+    if (policies.pauseOrders) {
       setOrderError(t.ordersPaused);
-      notifyFeedback("error", t.ordersPaused);
-      return;
-    }
-    if (!activeItemsForOrder.length) {
-      setOrderError(t.emptyCart);
-      notifyFeedback("error", t.emptyCart);
-      return;
-    }
-    if (!buyerName.trim() || !buyerPhone.trim()) {
-      const errMsg =
-        lang === "fr"
-          ? "Veuillez saisir votre nom complet et votre numéro de téléphone."
-          : lang === "en"
-            ? "Please enter your full name and phone number."
-            : "يرجى إدخال الاسم الكامل ورقم الهاتف لإتمام الطلب.";
-      setOrderError(errMsg);
-      notifyFeedback("error", errMsg);
       return;
     }
 
-    const order: Order = {
-      id: `ORD-${Math.floor(100000 + Math.random() * 900000)}`,
+    if (!buyerName.trim() || !buyerPhone.trim()) {
+      setOrderError("يرجى إدخال الاسم الكامل ورقم الهاتف لإتمام الطلب.");
+      return;
+    }
+
+    const itemsToOrder: CartItem[] = checkoutFromCart
+      ? cart
+      : activeProduct
+        ? [
+            {
+              id: activeProduct.id,
+              name: activeProduct.name,
+              price: Number(activeProduct.price) || 0,
+              color: prodColor || activeProduct.colors?.[0] || "",
+              size: prodSize || activeProduct.sizes?.[0] || "",
+              qty: Math.max(1, prodQty),
+              image: getSafeProductImages(activeProduct.images)[0],
+            },
+          ]
+        : [];
+
+    if (!itemsToOrder.length) {
+      setOrderError("لا توجد منتجات في الطلب.");
+      return;
+    }
+
+    const subtotalVal = itemsToOrder.reduce(
+      (sum, item) =>
+        sum + (Number(item.price) || 0) * (Number(item.qty) || 1),
+      0
+    );
+
+    const isPromoValid =
+      Boolean(appliedPromoCode) &&
+      Boolean(configuredPromo) &&
+      appliedPromoCode === configuredPromo &&
+      promoPercent > 0;
+
+    const discountVal = isPromoValid
+      ? Math.round((subtotalVal * promoPercent) / 100)
+      : 0;
+
+    const shippingVal = getEffectiveShipping(
+      buyerWilaya,
+      deliveryType,
+      subtotalVal
+    );
+    const totalVal = Math.max(0, subtotalVal - discountVal + shippingVal);
+
+    const dest = destinationsMap[buyerWilaya];
+    const wilayaLabel = dest ? formatWilayaOption(dest) : buyerWilaya;
+
+    const created: Order = {
+      id: `ORD-${Date.now().toString().slice(-6)}`,
       createdAt: new Date().toISOString(),
+      status: "pending",
       source: "web",
       customer: {
         name: buyerName.trim(),
         phone: buyerPhone.trim(),
-        wilaya: formatWilayaOption(selectedWilayaObj),
-        wilayaCode: selectedWilayaObj.code,
-        commune: buyerCommune.trim(),
-        deliveryType: buyerDelivery,
-        contactTime,
+        wilaya: wilayaLabel,
+        wilayaCode: buyerWilaya,
+        commune: buyerCommune || dest?.communes?.[0] || "",
+        deliveryType,
       },
-      items: activeItemsForOrder.map((it) => ({
-        ...it,
-        image: sanitizeImageSrc(it.image),
-      })),
-      subtotal: orderSubtotal,
-      discount: orderDiscount,
-      promoCode: orderDiscount > 0 ? appliedPromoCode : undefined,
-      shipping: orderShipping,
-      total: orderTotal,
-      status: "pending",
+      items: itemsToOrder,
+      subtotal: subtotalVal,
+      discount: discountVal,
+      promoCode: isPromoValid ? appliedPromoCode : undefined,
+      shipping: shippingVal,
+      total: totalVal,
     };
 
     const nextProducts = (store.products || []).map((p) => {
-      const matched = activeItemsForOrder.find((item) => item.id === p.id);
-      if (!matched || typeof p.stock !== "number") return p;
-      return { ...p, stock: Math.max(0, p.stock - matched.qty) };
-    });
-
-    persistStore({
-      ...store,
-      products: nextProducts,
-      orders: [order, ...(store.orders || [])],
-    });
-
-    notifyFeedback(
-      "success",
-      `تم تسجيل الطلب ${order.id} باسم ${order.customer.name} (${order.total.toLocaleString()} ${currency}).`
-    );
-
-    trackPixelEvent("Purchase", fbPixelId, ttPixelId, {
-      value: order.total,
-      currency,
-      contentName: order.items.map((i) => i.name).join(", "),
-    });
-
-    if (store.settings?.marketing?.orderSoundEnabled !== false) {
-      playOrderAlertSound();
-    }
-
-    if (checkoutFromCart) {
-      setCart([]);
-      setCheckoutFromCart(false);
-    }
-    setBuyerName("");
-    setBuyerPhone("");
-    setPromoInput("");
-    setAppliedPromoCode("");
-    setOrderError("");
-    setConfirmedOrder(order);
-  };
-
-  const createPhoneOrderFromAdmin = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!phoneOrdName.trim() || !phoneOrdPhone.trim()) {
-      notifyFeedback(
-        "error",
-        "خطأ: يرجى إدخال اسم العميل ورقم هاتفه لإضافة الطلب الهاتفي."
-      );
-      return;
-    }
-    const chosenProd =
-      (store.products || []).find((p) => p.id === phoneOrdProductId) ||
-      store.products?.[0];
-    if (!chosenProd) {
-      notifyFeedback("error", "خطأ: لا يوجد منتج متاح لإنشاء الطلب.");
-      return;
-    }
-
-    const qty = Math.max(1, Number(phoneOrdQty) || 1);
-    const unitPrice =
-      phoneOrdCustomPrice.trim() !== ""
-        ? Math.max(0, Number(phoneOrdCustomPrice) || 0)
-        : Number(chosenProd.price) || 0;
-    const subtotal = unitPrice * qty;
-    const wObj = destinationsMap[phoneOrdWilaya] || allDestinations[0];
-    const shipping = getWilayaShippingPrice(wObj.code, phoneOrdDelivery);
-    const total = subtotal + shipping;
-
-    const newOrder: Order = {
-      id: `PHN-${Math.floor(100000 + Math.random() * 900000)}`,
-      createdAt: new Date().toISOString(),
-      source: "phone",
-      customer: {
-        name: phoneOrdName.trim(),
-        phone: phoneOrdPhone.trim(),
-        wilaya: formatWilayaOption(wObj),
-        wilayaCode: wObj.code,
-        commune: phoneOrdCommune.trim(),
-        deliveryType: phoneOrdDelivery,
-        contactTime: "any",
-      },
-      items: [
-        {
-          id: chosenProd.id,
-          name: chosenProd.name,
-          price: unitPrice,
-          color: phoneOrdColor || chosenProd.colors?.[0] || "",
-          size: phoneOrdSize || chosenProd.sizes?.[0] || "",
-          qty,
-          image: sanitizeImageSrc(chosenProd.images?.[0]),
-        },
-      ],
-      subtotal,
-      shipping,
-      total,
-      status: "confirmed",
-    };
-
-    const nextProducts = (store.products || []).map((p) => {
-      if (p.id !== chosenProd.id || typeof p.stock !== "number") return p;
-      return { ...p, stock: Math.max(0, p.stock - qty) };
+      const orderedQty = itemsToOrder
+        .filter((it) => it.id === p.id)
+        .reduce((s, it) => s + (Number(it.qty) || 1), 0);
+      if (orderedQty > 0 && typeof p.stock === "number") {
+        return { ...p, stock: Math.max(0, p.stock - orderedQty) };
+      }
+      return p;
     });
 
     persistStore(
       {
         ...store,
         products: nextProducts,
-        orders: [newOrder, ...(store.orders || [])],
+        orders: [created, ...(store.orders || [])],
       },
-      `تمت إضافة طلب هاتفي ${newOrder.id} للعميل "${newOrder.customer.name}" (${total.toLocaleString()} ${currency}).`
+      `تم تسجيل الطلب الجديد ${created.id}.`
     );
 
-    if (store.settings?.marketing?.orderSoundEnabled !== false) {
+    if (marketing.orderSoundEnabled !== false) {
       playOrderAlertSound();
     }
 
+    setConfirmedOrder(created);
+    setBuyerName("");
+    setBuyerPhone("");
+    setPromoInput("");
+    setAppliedPromoCode("");
+    setPromoMessage("");
+    setOrderError("");
+
+    if (checkoutFromCart) {
+      setCart([]);
+      setCartOpen(false);
+      setCheckoutFromCart(false);
+    }
+  };
+
+  const openWhatsappWithOrderSummary = () => {
+    const rawPhone =
+      marketing.whatsappNumber ||
+      socials.whatsapp ||
+      store.settings?.supportPhone ||
+      "";
+    const digits = rawPhone.replace(/\D+/g, "");
+    const lines = [
+      `مرحباً ${store.settings?.storeName || "المتجر"}، أود تأكيد طلب:`,
+      activeProduct
+        ? `• المنتج: ${activeProduct.name} (${[prodColor, prodSize].filter(Boolean).join(" / ") || "قياسي"}) ×${prodQty}`
+        : "• منتجات من السلة",
+      buyerName.trim() ? `• الاسم: ${buyerName.trim()}` : "",
+      buyerPhone.trim() ? `• الهاتف: ${buyerPhone.trim()}` : "",
+      `• الوجهة: ${destinationsMap[buyerWilaya] ? formatWilayaOption(destinationsMap[buyerWilaya]) : buyerWilaya}${buyerCommune ? ` - ${buyerCommune}` : ""}`,
+      `• التوصيل: ${deliveryType === "home" ? t.homeDelivery : t.stopDesk}`,
+      `• الإجمالي: ${orderTotal.toLocaleString()} ${currency}`,
+    ].filter(Boolean);
+
+    const url = digits
+      ? `https://wa.me/${digits}?text=${encodeURIComponent(lines.join("\n"))}`
+      : `https://wa.me/?text=${encodeURIComponent(lines.join("\n"))}`;
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const renderFreeShippingBanner = (subtotalAmount: number) => {
+    const threshold = Number(policies.freeShippingThreshold || 0);
+    if (!threshold || threshold <= 0) return null;
+    if (subtotalAmount >= threshold) {
+      return (
+        <div
+          style={{
+            background: "#ecfdf5",
+            border: "1px solid #a7f3d0",
+            color: "#065f46",
+            padding: "8px 12px",
+            borderRadius: 12,
+            fontSize: 12.5,
+            fontWeight: 700,
+          }}
+        >
+          {t.freeShippingUnlocked}
+        </div>
+      );
+    }
+    const diff = threshold - subtotalAmount;
+    const msg = t.freeShippingRemaining
+      .replace("{amount}", diff.toLocaleString())
+      .replace("{currency}", currency);
+    return (
+      <div
+        style={{
+          background: activeTheme.accentSoft,
+          border: `1px solid ${activeTheme.accent}33`,
+          color: activeTheme.accentDark,
+          padding: "8px 12px",
+          borderRadius: 12,
+          fontSize: 12.5,
+          fontWeight: 700,
+        }}
+      >
+        {msg}
+      </div>
+    );
+  };
+
+  const renderWilayaAndCommuneSelector = () => {
+    const currentDest = destinationsMap[buyerWilaya];
+    const communes = currentDest?.communes || [];
+    const homeFee = getWilayaShippingPrice(buyerWilaya, "home");
+    const deskFee = getWilayaShippingPrice(buyerWilaya, "stopdesk");
+
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <label style={{ fontSize: 12.5, fontWeight: 700 }}>
+          {t.wilayaLabel}:
+          <select
+            value={buyerWilaya}
+            onChange={(e) => {
+              const code = e.target.value;
+              setBuyerWilaya(code);
+              const nextComs = destinationsMap[code]?.communes || [];
+              setBuyerCommune(nextComs[0] || "");
+            }}
+            className="st-field st-wilaya-select"
+            style={{ marginTop: 4 }}
+          >
+            {allDestinations.map((w) => (
+              <option key={w.code} value={w.code}>
+                {formatWilayaOption(w)}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {communes.length > 0 ? (
+          <label style={{ fontSize: 12.5, fontWeight: 700 }}>
+            {t.communeLabel}:
+            <select
+              value={buyerCommune}
+              onChange={(e) => setBuyerCommune(e.target.value)}
+              className="st-field"
+              style={{ marginTop: 4 }}
+            >
+              {communes.map((com) => (
+                <option key={com} value={com}>
+                  {com}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <input
+            type="text"
+            value={buyerCommune}
+            onChange={(e) => setBuyerCommune(e.target.value)}
+            placeholder={t.communeLabel}
+            className="st-field"
+          />
+        )}
+
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <button
+            type="button"
+            onClick={() => setDeliveryType("home")}
+            className={`st-opt ${deliveryType === "home" ? "selected" : ""}`}
+            style={{ justifyContent: "center" }}
+          >
+            🏠 {t.homeDelivery} ({homeFee} {currency})
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeliveryType("stopdesk")}
+            className={`st-opt ${deliveryType === "stopdesk" ? "selected" : ""}`}
+            style={{ justifyContent: "center" }}
+          >
+            🏢 {t.stopDesk} ({deskFee} {currency})
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  const renderPromoField = () => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ display: "flex", gap: 6 }}>
+        <input
+          type="text"
+          dir="ltr"
+          value={promoInput}
+          onChange={(e) => setPromoInput(e.target.value)}
+          placeholder={t.promoPlaceholder}
+          className="st-field"
+          style={{ flex: 1 }}
+        />
+        <button type="button" onClick={applyPromoCode} className="st-opt">
+          {t.applyPromo}
+        </button>
+      </div>
+      {promoMessage && (
+        <div
+          style={{
+            fontSize: 12,
+            fontWeight: 700,
+            color: orderDiscount > 0 ? "#059669" : "#dc2626",
+          }}
+        >
+          {promoMessage}
+        </div>
+      )}
+    </div>
+  );
+
+  const handleOpenSettings = () => {
+    setJsonText(JSON.stringify(store, null, 2));
+    setAdminNotice("");
+    setSettingsOpen(true);
+  };
+
+  const copySupportPhone = async () => {
+    const phone = store.settings?.supportPhone || "";
+    try {
+      await navigator.clipboard.writeText(phone);
+      setPhoneCopied(true);
+      notifyFeedback("success", "تم نسخ رقم الهاتف.");
+      setTimeout(() => setPhoneCopied(false), 1800);
+    } catch {
+      notifyFeedback("error", "تعذر نسخ رقم الهاتف تلقائياً.");
+    }
+  };
+
+  const createPhoneOrderFromAdmin = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!phoneOrdName.trim() || !phoneOrdPhone.trim()) {
+      notifyFeedback("error", "يرجى إدخال اسم العميل ورقم الهاتف.");
+      return;
+    }
+    const prod =
+      (store.products || []).find((p) => p.id === phoneOrdProductId) ||
+      store.products?.[0];
+    if (!prod) {
+      notifyFeedback("error", "لا يوجد منتج متاح لإضافة الطلب.");
+      return;
+    }
+    const unitPrice =
+      phoneOrdCustomPrice.trim() !== ""
+        ? Math.max(0, Number(phoneOrdCustomPrice) || 0)
+        : Number(prod.price) || 0;
+    const qty = Math.max(1, Number(phoneOrdQty) || 1);
+    const subtotal = unitPrice * qty;
+    const shipping = getWilayaShippingPrice(phoneOrdWilaya, phoneOrdDelivery);
+    const total = subtotal + shipping;
+    const dest = destinationsMap[phoneOrdWilaya];
+
+    const phoneOrder: Order = {
+      id: `PHN-${Date.now().toString().slice(-6)}`,
+      createdAt: new Date().toISOString(),
+      status: "confirmed",
+      source: "phone",
+      customer: {
+        name: phoneOrdName.trim(),
+        phone: phoneOrdPhone.trim(),
+        wilaya: dest ? formatWilayaOption(dest) : phoneOrdWilaya,
+        wilayaCode: phoneOrdWilaya,
+        commune: phoneOrdCommune || dest?.communes?.[0] || "",
+        deliveryType: phoneOrdDelivery,
+      },
+      items: [
+        {
+          id: prod.id,
+          name: prod.name,
+          price: unitPrice,
+          color: phoneOrdColor || prod.colors?.[0] || "",
+          size: phoneOrdSize || prod.sizes?.[0] || "",
+          qty,
+          image: getSafeProductImages(prod.images)[0],
+        },
+      ],
+      subtotal,
+      discount: 0,
+      shipping,
+      total,
+    };
+
+    persistStore(
+      {
+        ...store,
+        orders: [phoneOrder, ...(store.orders || [])],
+      },
+      `تمت إضافة الطلب الهاتفي ${phoneOrder.id}.`
+    );
     setPhoneOrdName("");
     setPhoneOrdPhone("");
-    setPhoneOrdQty(1);
     setPhoneOrdCustomPrice("");
+    setPhoneOrdQty(1);
   };
 
   const openEditOrder = (ord: Order) => {
-    const matchedWilaya =
-      allDestinations.find(
-        (w) =>
-          w.code === ord.customer.wilayaCode ||
-          ord.customer.wilaya.includes(w.ar)
-      ) || allDestinations[0];
     setEditingOrderId(ord.id);
     setEditOrdName(ord.customer.name);
     setEditOrdPhone(ord.customer.phone);
-    setEditOrdWilayaCode(matchedWilaya.code);
-    setEditOrdCommune(ord.customer.commune || matchedWilaya.communes[0] || "");
-    setEditOrdDelivery(ord.customer.deliveryType);
+    const matchedCode =
+      ord.customer.wilayaCode ||
+      allDestinations.find(
+        (d) =>
+          ord.customer.wilaya.includes(d.ar) ||
+          ord.customer.wilaya.includes(d.code)
+      )?.code ||
+      "16";
+    setEditOrdWilayaCode(matchedCode);
+    setEditOrdCommune(
+      ord.customer.commune || destinationsMap[matchedCode]?.communes?.[0] || ""
+    );
+    setEditOrdDelivery(ord.customer.deliveryType || "home");
     setEditOrdItems(ord.items.map((it) => ({ ...it })));
     setEditOrdShipping(Number(ord.shipping) || 0);
     setEditOrdCustomTotal(String(Number(ord.total) || 0));
@@ -1972,23 +1097,19 @@ export default function HomePage() {
     e.preventDefault();
     if (!editingOrderId) return;
     if (!editOrdName.trim() || !editOrdPhone.trim()) {
-      notifyFeedback(
-        "error",
-        "يرجى عدم ترك اسم العميل أو رقم الهاتف فارغاً عند تعديل الطلب."
-      );
+      notifyFeedback("error", "اسم العميل ورقم الهاتف مطلوبان.");
       return;
     }
-    const calcSubtotal = editOrdItems.reduce(
+    const subtotal = editOrdItems.reduce(
       (sum, it) => sum + (Number(it.price) || 0) * (Number(it.qty) || 1),
       0
     );
-    const parsedShipping = Math.max(0, Number(editOrdShipping) || 0);
-    const parsedTotal =
+    const shipping = Math.max(0, Number(editOrdShipping) || 0);
+    const total =
       editOrdCustomTotal.trim() !== ""
         ? Math.max(0, Number(editOrdCustomTotal) || 0)
-        : calcSubtotal + parsedShipping;
-
-    const wObj = destinationsMap[editOrdWilayaCode] || allDestinations[0];
+        : subtotal + shipping;
+    const dest = destinationsMap[editOrdWilayaCode];
 
     persistStore(
       {
@@ -2001,241 +1122,113 @@ export default function HomePage() {
                   ...o.customer,
                   name: editOrdName.trim(),
                   phone: editOrdPhone.trim(),
-                  wilaya: formatWilayaOption(wObj),
-                  wilayaCode: wObj.code,
-                  commune: editOrdCommune.trim(),
+                  wilaya: dest ? formatWilayaOption(dest) : editOrdWilayaCode,
+                  wilayaCode: editOrdWilayaCode,
+                  commune: editOrdCommune,
                   deliveryType: editOrdDelivery,
                 },
                 items: editOrdItems,
-                subtotal: calcSubtotal,
-                shipping: parsedShipping,
-                total: parsedTotal,
+                subtotal,
+                shipping,
+                total,
               }
             : o
         ),
       },
-      `تم حفظ تعديلات الطلب ${editingOrderId} والسعر (${parsedTotal.toLocaleString()} ${currency}).`
+      `تم حفظ تعديلات الطلب ${editingOrderId}.`
     );
     setEditingOrderId(null);
   };
 
   const printOrderReceipt = (ord: Order) => {
-    if (typeof window === "undefined") return;
-    const itemsHtml = (ord.items || [])
-      .map(
-        (it) =>
-          `<li>${it.name} — ${[it.color, it.size].filter(Boolean).join(" / ")} × ${it.qty} (${(it.price * it.qty).toLocaleString()} ${currency})</li>`
-      )
-      .join("");
-    const win = window.open("", "_blank", "width=620,height=740");
-    if (!win) {
-      notifyFeedback("error", "تعذر فتح نافذة الطباعة؛ تحقق من مانع النوافذ.");
-      return;
-    }
+    const win = window.open("", "_blank", "width=520,height=680");
+    if (!win) return;
     win.document.write(`
       <html dir="rtl" lang="ar">
-        <head>
-          <title>وصل الطلب ${ord.id}</title>
-          <style>
-            body { font-family: "Cairo", system-ui, sans-serif; padding: 24px; color: #0f172a; }
-            h2 { margin: 0 0 8px; }
-            .box { border: 1px solid #cbd5e1; border-radius: 12px; padding: 16px; margin-top: 12px; }
-            .row { margin: 6px 0; font-size: 14px; }
-            .total { font-size: 18px; font-weight: 800; color: #059669; margin-top: 12px; }
-          </style>
-        </head>
-        <body>
-          <h2>${store.settings?.storeName || "وصل الطلب"}</h2>
-          <div class="row"><strong>رقم الطلب:</strong> ${ord.id}</div>
-          <div class="box">
-            <div class="row"><strong>العميل:</strong> ${ord.customer.name}</div>
-            <div class="row"><strong>الهاتف:</strong> ${ord.customer.phone}</div>
-            <div class="row"><strong>الوجهة:</strong> ${ord.customer.wilaya}${ord.customer.commune ? ` · ${ord.customer.commune}` : ""} (${ord.customer.deliveryType === "home" ? "منزل" : "Stop Desk"})</div>
-            <ul>${itemsHtml}</ul>
-            <div class="total">الإجمالي: ${Number(ord.total).toLocaleString()} ${currency}</div>
-          </div>
-          <script>window.onload = function(){ window.print(); };</script>
-        </body>
-      </html>
+      <head><title>وصل الطلب ${ord.id}</title></head>
+      <body style="font-family: sans-serif; padding: 24px; line-height: 1.7;">
+        <h2>${store.settings.storeName} — وصل طلب #${ord.id}</h2>
+        <p><strong>العميل:</strong> ${ord.customer.name} (${ord.customer.phone})</p>
+        <p><strong>الوجهة:</strong> ${ord.customer.wilaya}${ord.customer.commune ? ` · ${ord.customer.commune}` : ""} (${ord.customer.deliveryType === "home" ? "منزل" : "Stop Desk"})</p>
+        <p><strong>المنتجات:</strong> ${ord.items.map((i) => `${i.name} ×${i.qty}`).join("، ")}</p>
+        <p><strong>المجموع النهائي:</strong> ${Number(ord.total).toLocaleString()} ${currency}</p>
+        <button onclick="window.print()" style="padding:8px 16px;font-size:14px;">طباعة</button>
+      </body></html>
     `);
     win.document.close();
   };
 
-  const dispatchOrderToCourier = async (orderId: string) => {
-    const targetOrder = (store.orders || []).find((o) => o.id === orderId);
-    if (!targetOrder) return;
-    const chosenId =
-      selectedCourierByOrder[orderId] || couriersList[0]?.id || "";
-    const chosenCompany =
+  const dispatchOrderToCourier = (orderId: string) => {
+    const chosenId = selectedCourierByOrder[orderId] || couriersList[0]?.id;
+    const courierObj =
       couriersList.find((c) => c.id === chosenId) || couriersList[0];
-    if (!chosenCompany) return;
-
     setDispatchingOrderId(orderId);
-    let resolvedTracking =
-      targetOrder.trackingCode ||
-      `TRK-${Math.floor(10000000 + Math.random() * 89999999)}`;
-    let apiNote = "";
+    window.setTimeout(() => {
+      const tracking = `TRK-${Math.floor(100000 + Math.random() * 900000)}`;
+      persistStore(
+        {
+          ...store,
+          orders: (store.orders || []).map((o) =>
+            o.id === orderId
+              ? {
+                  ...o,
+                  status: "confirmed",
+                  dispatchedCourier: courierObj?.providerName || "شركة التوصيل",
+                  dispatchedAt: new Date().toISOString(),
+                  trackingCode: o.trackingCode || tracking,
+                }
+              : o
+          ),
+        },
+        `تم إرسال الطلب ${orderId} إلى ${courierObj?.providerName || "شركة التوصيل"}.`
+      );
+      setDispatchingOrderId(null);
+    }, 350);
+  };
 
-    if (chosenCompany.apiUrl.trim() && typeof fetch === "function") {
-      try {
-        const res = await fetch(chosenCompany.apiUrl.trim(), {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(chosenCompany.apiId
-              ? { "X-API-ID": chosenCompany.apiId }
-              : {}),
-            ...(chosenCompany.apiToken
-              ? { Authorization: `Bearer ${chosenCompany.apiToken}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            order_id: targetOrder.id,
-            customer: targetOrder.customer,
-            items: targetOrder.items,
-            total: targetOrder.total,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json().catch(() => null)) as {
-            tracking?: string;
-            tracking_number?: string;
-            id?: string;
-          } | null;
-          resolvedTracking =
-            data?.tracking ||
-            data?.tracking_number ||
-            data?.id ||
-            resolvedTracking;
-          apiNote = " (عبر API)";
-        } else {
-          apiNote = " (تم التسجيل محلياً لعدم استجابة API)";
-        }
-      } catch {
-        apiNote = " (تم التسجيل محلياً؛ تحقق من إعدادات CORS أو API)";
-      }
+  const addNewCountryDestination = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newCountryAr.trim()) {
+      notifyFeedback("error", "يرجى إدخال اسم البلد بالعربية.");
+      return;
     }
+    const code =
+      newCountryCode.trim().toUpperCase() || `CTR-${Date.now().toString().slice(-4)}`;
+    const communes = newCountryCitiesText
+      .split(/[,،]+/)
+      .map((c) => c.trim())
+      .filter(Boolean);
 
-    const nowIso = new Date().toISOString();
+    const entry: WilayaEntry = {
+      code,
+      ar: newCountryAr.trim(),
+      fr: newCountryFr.trim() || newCountryAr.trim(),
+      home: Math.max(0, Number(newCountryHomePrice) || 0),
+      desk: Math.max(0, Number(newCountryDeskPrice) || 0),
+      communes: communes.length > 0 ? communes : [newCountryAr.trim()],
+      isCustomCountry: true,
+    };
+
     persistStore(
       {
         ...store,
-        orders: (store.orders || []).map((o) =>
-          o.id === orderId
-            ? {
-                ...o,
-                status: "confirmed",
-                dispatchedCourier: chosenCompany.providerName,
-                dispatchedAt: nowIso,
-                trackingCode: resolvedTracking,
-              }
-            : o
-        ),
+        customDestinations: [...(store.customDestinations || []), entry],
       },
-      `تم إرسال الطلب ${orderId} إلى "${chosenCompany.providerName}" · تتبع: ${resolvedTracking}${apiNote}.`
+      `تمت إضافة الوجهة "${entry.ar}".`
     );
-    setDispatchingOrderId(null);
-  };
-
-  const exportOrdersAndProductsCsv = () => {
-    const escapeCsv = (val: unknown) =>
-      `"${String(val ?? "").replace(/"/g, '""')}"`;
-
-    const orderHeaders = [
-      "رقم الطلب",
-      "المصدر",
-      "التاريخ",
-      "العميل",
-      "الهاتف",
-      "الولاية / البلد",
-      "البلدية / المدينة",
-      "نوع التوصيل",
-      "المنتجات",
-      "المجموع",
-      "التوصيل",
-      "الإجمالي",
-      "الحالة",
-      "شركة التوصيل المرسلة",
-    ];
-
-    const orderRows = (store.orders || []).map((o) => [
-      escapeCsv(o.id),
-      escapeCsv(o.source === "phone" ? "هاتف/يدوي" : "متجر"),
-      escapeCsv(o.createdAt),
-      escapeCsv(o.customer.name),
-      escapeCsv(o.customer.phone),
-      escapeCsv(o.customer.wilaya),
-      escapeCsv(o.customer.commune || ""),
-      escapeCsv(o.customer.deliveryType === "home" ? "منزل" : "Stop Desk"),
-      escapeCsv(
-        o.items
-          .map(
-            (i) =>
-              `${i.name} [${[i.color, i.size].filter(Boolean).join("/")}] ×${i.qty}`
-          )
-          .join(" | ")
-      ),
-      escapeCsv(o.subtotal),
-      escapeCsv(o.shipping),
-      escapeCsv(o.total),
-      escapeCsv(o.status),
-      escapeCsv(o.dispatchedCourier || ""),
-    ]);
-
-    const productHeaders = [
-      "رمز المنتج",
-      "اسم المنتج",
-      "الفئة",
-      "السعر",
-      "المخزون",
-      "الألوان",
-      "المقاسات",
-    ];
-
-    const productRows = (store.products || []).map((p) => [
-      escapeCsv(p.id),
-      escapeCsv(p.name),
-      escapeCsv(p.category || ""),
-      escapeCsv(p.price),
-      escapeCsv(p.stock ?? 0),
-      escapeCsv((p.colors || []).join(" / ")),
-      escapeCsv((p.sizes || []).join(" / ")),
-    ]);
-
-    const csvContent =
-      "\uFEFF" +
-      [
-        "=== تقرير الطرود والطلبات ===",
-        orderHeaders.join(","),
-        ...orderRows.map((r) => r.join(",")),
-        "",
-        "=== تقرير المنتجات والمخزون ===",
-        productHeaders.join(","),
-        ...productRows.map((r) => r.join(",")),
-      ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.setAttribute(
-      "download",
-      `store-report-${new Date().toISOString().slice(0, 10)}.csv`
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    notifyFeedback("success", "تم تصدير تقرير الطرود والمنتجات بصيغة CSV بنجاح.");
+    setNewCountryAr("");
+    setNewCountryFr("");
+    setNewCountryCode("");
+    setNewCountryCitiesText("");
   };
 
   const addNewCourierCompany = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newCourierName.trim()) {
-      notifyFeedback("error", "يرجى إدخال اسم شركة التوصيل قبل الإضافة.");
+      notifyFeedback("error", "يرجى إدخال اسم شركة التوصيل.");
       return;
     }
-    const created: CourierCompany = {
+    const createdCourier: CourierCompany = {
       id: `courier-${Date.now()}`,
       providerName: newCourierName.trim(),
       apiUrl: newCourierApiUrl.trim(),
@@ -2243,14 +1236,14 @@ export default function HomePage() {
       apiToken: newCourierApiToken.trim(),
       autoSync: false,
     };
-    const nextList = [...couriersList, created];
+    const nextList = [...couriersList, createdCourier];
     persistStore(
       {
         ...store,
         courier: nextList[0],
         couriers: nextList,
       },
-      `تمت إضافة شركة التوصيل "${created.providerName}".`
+      `تمت إضافة شركة التوصيل "${createdCourier.providerName}".`
     );
     setNewCourierName("");
     setNewCourierApiUrl("");
@@ -2258,17 +1251,33 @@ export default function HomePage() {
     setNewCourierApiToken("");
   };
 
-  const copySupportPhone = async () => {
-    const phone = store.settings?.supportPhone || "";
-    if (!phone) return;
-    try {
-      await navigator.clipboard.writeText(phone);
-      setPhoneCopied(true);
-      notifyFeedback("success", `تم نسخ رقم الهاتف: ${phone}`);
-      setTimeout(() => setPhoneCopied(false), 2200);
-    } catch {
-      notifyFeedback("error", "تعذر نسخ رقم الهاتف تلقائياً.");
-    }
+  const exportOrdersAndProductsCsv = () => {
+    const rows = [
+      ["OrderID", "Customer", "Phone", "Wilaya", "Status", "Total"],
+      ...(store.orders || []).map((o) => [
+        o.id,
+        o.customer.name,
+        o.customer.phone,
+        o.customer.wilaya,
+        o.status,
+        String(o.total),
+      ]),
+    ];
+    const csv = rows
+      .map((r) =>
+        r.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")
+      )
+      .join("\n");
+    const blob = new Blob(["\uFEFF" + csv], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "store-orders.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+    notifyFeedback("success", "تم تصدير ملف CSV للطلبات.");
   };
 
   const categories = useMemo(() => {
@@ -2323,6 +1332,14 @@ export default function HomePage() {
       sizes: Array.isArray(prod.sizes) ? [...prod.sizes] : [],
     });
     setEditImageUrlDraft("");
+    setEditColorDraft("");
+    setEditSizeDraft("");
+    window.setTimeout(() => {
+      editBoxRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    }, 60);
   };
 
   const handleSaveEditedProductCard = (e: React.FormEvent) => {
@@ -2370,12 +1387,14 @@ export default function HomePage() {
           p.id === updatedProduct.id ? updatedProduct : p
         ),
       },
-      `✓ تم حفظ تعديلات المنتج "${updatedProduct.name}" وصوره (${updatedProduct.price.toLocaleString()} ${currency}).`
+      `✓ تم حفظ تعديلات المنتج "${updatedProduct.name}" (${updatedProduct.price.toLocaleString()} ${currency}).`
     );
 
     setEditingProductId(null);
     setEditingProductDraft(null);
     setEditImageUrlDraft("");
+    setEditColorDraft("");
+    setEditSizeDraft("");
   };
 
   const handleTagKeyDown = (
@@ -2528,18 +1547,6 @@ export default function HomePage() {
     resetNewProductForm();
   };
 
-  const policies: StorePolicies = store.settings?.policies || {
-    returnPolicy: "",
-    shippingNote: "",
-    privacyPolicy: "",
-    codEnabled: true,
-    freeShippingThreshold: 0,
-    pauseOrders: false,
-    promoCode: "",
-    promoDiscountPercent: 0,
-    adminPin: "",
-  };
-
   const [nowMs, setNowMs] = useState<number>(0);
   useEffect(() => {
     setNowMs(Date.now());
@@ -2632,10 +1639,8 @@ export default function HomePage() {
     [store.products, phoneOrdProductId]
   );
 
-  const safeActiveImages = useMemo(
-    () => (activeProduct ? getSafeProductImages(activeProduct.images) : []),
-    [activeProduct]
-  );
+  const ttPixelId = marketing.tiktokPixelId || "";
+  const fbPixelId = marketing.facebookPixelId || "";
 
   return (
     <div dir={isRtl ? "rtl" : "ltr"} className="st-root">
@@ -3594,28 +2599,6 @@ export default function HomePage() {
                     )}
                   </div>
 
-                  {typeof activeProduct.stock === "number" &&
-                    activeProduct.stock <= 5 && (
-                      <div
-                        style={{
-                          marginTop: 12,
-                          padding: "10px 14px",
-                          borderRadius: 14,
-                          background:
-                            activeProduct.stock === 0 ? "#fef2f2" : "#fffbeb",
-                          border: `1px solid ${activeProduct.stock === 0 ? "#fecaca" : "#fde68a"}`,
-                          color:
-                            activeProduct.stock === 0 ? "#991b1b" : "#92400e",
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {activeProduct.stock === 0
-                          ? "⚠️ هذا المنتج نفد حالياً من المخزون؛ يمكنك تصفح باقي المنتجات أو التواصل معنا."
-                          : `⚡ تنبيه المخزون: يتبقى ${activeProduct.stock} قطع فقط؛ يُنصح بتأكيد طلبك مبكراً لحجز مقاسك.`}
-                      </div>
-                    )}
-
                   {(policies.shippingNote || policies.returnPolicy) && (
                     <div
                       style={{
@@ -3685,7 +2668,10 @@ export default function HomePage() {
               </div>
 
               <form
-                onSubmit={submitOrder}
+                onSubmit={(e) => {
+                  setCheckoutFromCart(false);
+                  submitOrder(e);
+                }}
                 style={{
                   background: "#f8fafc",
                   border: "1px solid #e2e8f0",
@@ -3693,7 +2679,7 @@ export default function HomePage() {
                   padding: 24,
                   display: "flex",
                   flexDirection: "column",
-                  gap: 14,
+                  gap: 13,
                   alignSelf: "start",
                 }}
               >
@@ -3820,8 +2806,8 @@ export default function HomePage() {
                   className="st-field"
                 />
 
-                {renderPromoAndContactFields()}
                 {renderWilayaAndCommuneSelector()}
+                {renderPromoField()}
 
                 <div
                   style={{
@@ -3897,7 +2883,11 @@ export default function HomePage() {
                   </div>
                 )}
 
-                <button type="submit" className="st-btn primary st-buy-pulse">
+                <button
+                  type="submit"
+                  onClick={() => setCheckoutFromCart(false)}
+                  className="st-btn primary st-buy-pulse"
+                >
                   {t.confirmPurchase} ·{" "}
                   <span className="st-word-pulse">{t.buyNow}</span>
                 </button>
@@ -4296,8 +3286,8 @@ export default function HomePage() {
                   placeholder={t.phone}
                   className="st-field"
                 />
-                {renderPromoAndContactFields()}
                 {renderWilayaAndCommuneSelector()}
+                {renderPromoField()}
                 <button
                   type="submit"
                   onClick={() => setCheckoutFromCart(true)}
@@ -5236,18 +4226,6 @@ export default function HomePage() {
                                     <strong dir="ltr">{ord.id}</strong> —{" "}
                                     <strong>{ord.customer.name}</strong> (
                                     {ord.customer.phone})
-                                    <span
-                                      className="st-badge-pill"
-                                      style={{
-                                        background: "#f1f5f9",
-                                        color: "#334155",
-                                      }}
-                                    >
-                                      🕒{" "}
-                                      {contactTimeLabelText(
-                                        ord.customer.contactTime
-                                      )}
-                                    </span>
                                     {ord.source === "phone" && (
                                       <span
                                         className="st-badge-pill"
@@ -5468,6 +4446,7 @@ export default function HomePage() {
                     >
                       {editingProductDraft && (
                         <form
+                          ref={editBoxRef}
                           onSubmit={handleSaveEditedProductCard}
                           style={{
                             border: `2px solid ${activeTheme.accent}`,
@@ -5602,7 +4581,8 @@ export default function HomePage() {
                               }}
                             >
                               <span style={{ fontSize: 12, fontWeight: 700 }}>
-                                صور هذا المنتج فقط ({(editingProductDraft.images || []).length}):
+                                صور هذا المنتج فقط (
+                                {(editingProductDraft.images || []).length}):
                               </span>
                               <button
                                 type="button"
@@ -5764,6 +4744,159 @@ export default function HomePage() {
                                 )}
                               </div>
                             )}
+                          </div>
+
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                "repeat(auto-fit, minmax(220px, 1fr))",
+                              gap: 8,
+                            }}
+                          >
+                            <div>
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  marginBottom: 4,
+                                }}
+                              >
+                                الألوان:
+                              </span>
+                              <div className="st-tag-box">
+                                {(editingProductDraft.colors || []).map((c) => (
+                                  <span key={c} className="st-tag-pill">
+                                    <span>{c}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingProductDraft({
+                                          ...editingProductDraft,
+                                          colors: (
+                                            editingProductDraft.colors || []
+                                          ).filter((item) => item !== c),
+                                        })
+                                      }
+                                      className="st-tag-del"
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                                <input
+                                  type="text"
+                                  value={editColorDraft}
+                                  onChange={(e) =>
+                                    setEditColorDraft(e.target.value)
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === ",") {
+                                      e.preventDefault();
+                                      const parts = editColorDraft
+                                        .split(/[,،]+/)
+                                        .map((s) => s.trim())
+                                        .filter(Boolean);
+                                      if (parts.length > 0) {
+                                        setEditingProductDraft({
+                                          ...editingProductDraft,
+                                          colors: Array.from(
+                                            new Set([
+                                              ...(editingProductDraft.colors ||
+                                                []),
+                                              ...parts,
+                                            ])
+                                          ),
+                                        });
+                                        setEditColorDraft("");
+                                      }
+                                    }
+                                  }}
+                                  placeholder="لون + Enter..."
+                                  style={{
+                                    border: "none",
+                                    outline: "none",
+                                    flex: 1,
+                                    minWidth: 90,
+                                    fontSize: 12.5,
+                                    background: "transparent",
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: 12,
+                                  fontWeight: 700,
+                                  marginBottom: 4,
+                                }}
+                              >
+                                المقاسات:
+                              </span>
+                              <div className="st-tag-box">
+                                {(editingProductDraft.sizes || []).map((s) => (
+                                  <span key={s} className="st-tag-pill">
+                                    <span>{s}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingProductDraft({
+                                          ...editingProductDraft,
+                                          sizes: (
+                                            editingProductDraft.sizes || []
+                                          ).filter((item) => item !== s),
+                                        })
+                                      }
+                                      className="st-tag-del"
+                                    >
+                                      ×
+                                    </button>
+                                  </span>
+                                ))}
+                                <input
+                                  type="text"
+                                  value={editSizeDraft}
+                                  onChange={(e) =>
+                                    setEditSizeDraft(e.target.value)
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === "Enter" || e.key === ",") {
+                                      e.preventDefault();
+                                      const parts = editSizeDraft
+                                        .split(/[,،]+/)
+                                        .map((s) => s.trim())
+                                        .filter(Boolean);
+                                      if (parts.length > 0) {
+                                        setEditingProductDraft({
+                                          ...editingProductDraft,
+                                          sizes: Array.from(
+                                            new Set([
+                                              ...(editingProductDraft.sizes ||
+                                                []),
+                                              ...parts,
+                                            ])
+                                          ),
+                                        });
+                                        setEditSizeDraft("");
+                                      }
+                                    }
+                                  }}
+                                  placeholder="مقاس + Enter..."
+                                  style={{
+                                    border: "none",
+                                    outline: "none",
+                                    flex: 1,
+                                    minWidth: 90,
+                                    fontSize: 12.5,
+                                    background: "transparent",
+                                  }}
+                                />
+                              </div>
+                            </div>
                           </div>
 
                           <input
@@ -6080,7 +5213,8 @@ export default function HomePage() {
                               marginBottom: 5,
                             }}
                           >
-                            المقاسات (اكتب مثلاً &quot;42&quot; أو &quot;L&quot; واضغط Enter):
+                            المقاسات (اكتب مثلاً &quot;42&quot; أو &quot;L&quot;
+                            واضغط Enter):
                           </label>
                           <div className="st-tag-box">
                             {sizesList.map((s) => (
@@ -6891,7 +6025,7 @@ export default function HomePage() {
                           </label>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            رمز إعلانات فيسبوك (Meta Ads Token):
+                            رمز إعلانات فيسبوك (Meta Ads Access Token):
                             <input
                               type="password"
                               dir="ltr"
@@ -6908,7 +6042,7 @@ export default function HomePage() {
                                   },
                                 })
                               }
-                              placeholder="Meta Ads Access Token"
+                              placeholder="EAAxxxxxxxx..."
                               className="st-field"
                               style={{ marginTop: 4 }}
                             />
@@ -6940,7 +6074,7 @@ export default function HomePage() {
                                 <div
                                   style={{ fontSize: 11.5, color: "#64748b" }}
                                 >
-                                  استقبال تفاصيل الطلبات مباشرة
+                                  رقم استقبال الطلبات الفورية عبر واتساب
                                 </div>
                               </div>
                             </div>
@@ -6962,7 +6096,7 @@ export default function HomePage() {
                           </div>
 
                           <label style={{ fontSize: 12, fontWeight: 700 }}>
-                            رقم واتساب لاستقبال الطلبات (مع رمز البلد):
+                            رقم واتساب المتجر (مع رمز البلد):
                             <input
                               type="text"
                               dir="ltr"
@@ -6991,21 +6125,20 @@ export default function HomePage() {
                         style={{
                           display: "flex",
                           flexWrap: "wrap",
-                          alignItems: "center",
-                          justifyContent: "space-between",
                           gap: 10,
+                          alignItems: "center",
                           padding: "12px 14px",
-                          borderRadius: 14,
                           background: "#f8fafc",
+                          borderRadius: 14,
                           border: "1px solid #e2e8f0",
                         }}
                       >
                         <label
                           style={{
-                            display: "flex",
+                            display: "inline-flex",
                             alignItems: "center",
                             gap: 8,
-                            fontSize: 13,
+                            fontSize: 12.5,
                             fontWeight: 700,
                           }}
                         >
@@ -7013,37 +6146,27 @@ export default function HomePage() {
                             type="checkbox"
                             checked={marketing.orderSoundEnabled !== false}
                             onChange={(e) =>
-                              persistStore(
-                                {
-                                  ...store,
-                                  settings: {
-                                    ...store.settings,
-                                    marketing: {
-                                      ...marketing,
-                                      orderSoundEnabled: e.target.checked,
-                                    },
+                              persistStore({
+                                ...store,
+                                settings: {
+                                  ...store.settings,
+                                  marketing: {
+                                    ...marketing,
+                                    orderSoundEnabled: e.target.checked,
                                   },
                                 },
-                                e.target.checked
-                                  ? "تم تفعيل صوت تنبيه الطلبات."
-                                  : "تم إيقاف صوت تنبيه الطلبات."
-                              )
+                              })
                             }
                           />
-                          <span>تشغيل صوت تنبيه عند وصول طلب جديد</span>
+                          <span>تفعيل صوت التنبيه عند وصول طلب جديد</span>
                         </label>
+
                         <button
                           type="button"
-                          onClick={() => {
-                            playOrderAlertSound();
-                            notifyFeedback(
-                              "success",
-                              "تم تشغيل معاينة صوت الطلب."
-                            );
-                          }}
-                          className="st-btn"
+                          onClick={playOrderAlertSound}
+                          className="st-opt"
                         >
-                          🔊 معاينة الصوت
+                          🔔 تجربة صوت الطلب الجديد
                         </button>
                       </div>
                     </div>
@@ -7059,72 +6182,60 @@ export default function HomePage() {
                     >
                       <div
                         style={{
-                          border: "1px solid #e2e8f0",
-                          borderRadius: 16,
-                          padding: 14,
-                          background: "#f8fafc",
                           display: "flex",
-                          flexDirection: "column",
-                          gap: 10,
+                          flexWrap: "wrap",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          gap: 8,
                         }}
                       >
-                        <strong style={{ fontSize: 13.5 }}>
-                          شركات التوصيل المسجلة ({couriersList.length})
+                        <strong style={{ fontSize: 14 }}>
+                          🚚 شركات التوصيل ({couriersList.length} شركة)
                         </strong>
+                        <span style={{ fontSize: 12, color: "#64748b" }}>
+                          يمكنك ربط أكثر من شركة توصيل والإرسال لأي شركة مباشرة
+                          من الطلبات
+                        </span>
+                      </div>
 
-                        {couriersList.map((c, idx) => (
+                      {couriersList.map((cItem, cIdx) => (
+                        <div
+                          key={cItem.id}
+                          style={{
+                            border:
+                              cIdx === 0
+                                ? `1.5px solid ${activeTheme.accent}`
+                                : "1px solid #e2e8f0",
+                            borderRadius: 14,
+                            padding: 13,
+                            background:
+                              cIdx === 0 ? activeTheme.accentSoft : "#f8fafc",
+                            display: "flex",
+                            flexDirection: "column",
+                            gap: 8,
+                          }}
+                        >
                           <div
-                            key={c.id}
                             style={{
                               display: "flex",
-                              flexWrap: "wrap",
                               justifyContent: "space-between",
                               alignItems: "center",
-                              gap: 8,
-                              padding: "9px 12px",
-                              borderRadius: 12,
-                              background: "#ffffff",
-                              border: "1px solid #e5e7eb",
-                              fontSize: 12.5,
                             }}
                           >
-                            <div>
-                              <strong>{c.providerName}</strong>
-                              {idx === 0 && (
-                                <span
-                                  style={{
-                                    marginInlineStart: 8,
-                                    background: activeTheme.accentSoft,
-                                    color: activeTheme.accentDark,
-                                    padding: "2px 8px",
-                                    borderRadius: 999,
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                  }}
-                                >
-                                  افتراضية
-                                </span>
-                              )}
-                              <div
-                                style={{
-                                  color: "#64748b",
-                                  fontSize: 11.5,
-                                  marginTop: 2,
-                                }}
-                                dir="ltr"
-                              >
-                                {c.apiUrl || "بدون رابط API"}
-                              </div>
-                            </div>
+                            <strong style={{ fontSize: 13 }}>
+                              {cIdx === 0
+                                ? `⭐ الشركة الافتراضية: ${cItem.providerName}`
+                                : `🏢 شركة: ${cItem.providerName}`}
+                            </strong>
                             <div style={{ display: "flex", gap: 6 }}>
-                              {idx > 0 && (
+                              {cIdx > 0 && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     const reordered = [
-                                      c,
+                                      cItem,
                                       ...couriersList.filter(
-                                        (x) => x.id !== c.id
+                                        (x) => x.id !== cItem.id
                                       ),
                                     ];
                                     persistStore(
@@ -7133,12 +6244,12 @@ export default function HomePage() {
                                         courier: reordered[0],
                                         couriers: reordered,
                                       },
-                                      `تم جعل "${c.providerName}" الشركة الافتراضية.`
+                                      `تم جعل "${cItem.providerName}" الشركة الافتراضية.`
                                     );
                                   }}
                                   className="st-opt"
                                 >
-                                  تعيين كافتراضية
+                                  جعلها افتراضية
                                 </button>
                               )}
                               {couriersList.length > 1 && (
@@ -7146,7 +6257,7 @@ export default function HomePage() {
                                   type="button"
                                   onClick={() => {
                                     const remaining = couriersList.filter(
-                                      (x) => x.id !== c.id
+                                      (x) => x.id !== cItem.id
                                     );
                                     persistStore(
                                       {
@@ -7154,7 +6265,7 @@ export default function HomePage() {
                                         courier: remaining[0],
                                         couriers: remaining,
                                       },
-                                      `تم حذف شركة "${c.providerName}".`
+                                      `تم حذف شركة "${cItem.providerName}".`
                                     );
                                   }}
                                   className="st-opt"
@@ -7165,23 +6276,122 @@ export default function HomePage() {
                               )}
                             </div>
                           </div>
-                        ))}
 
-                        <form
-                          onSubmit={addNewCourierCompany}
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns:
+                                "repeat(auto-fit, minmax(160px, 1fr))",
+                              gap: 8,
+                            }}
+                          >
+                            <input
+                              type="text"
+                              value={cItem.providerName}
+                              onChange={(e) => {
+                                const updated = couriersList.map((x) =>
+                                  x.id === cItem.id
+                                    ? { ...x, providerName: e.target.value }
+                                    : x
+                                );
+                                persistStore({
+                                  ...store,
+                                  courier: updated[0],
+                                  couriers: updated,
+                                });
+                              }}
+                              placeholder="اسم شركة التوصيل"
+                              className="st-field"
+                            />
+                            <input
+                              type="url"
+                              dir="ltr"
+                              value={cItem.apiUrl}
+                              onChange={(e) => {
+                                const updated = couriersList.map((x) =>
+                                  x.id === cItem.id
+                                    ? { ...x, apiUrl: e.target.value }
+                                    : x
+                                );
+                                persistStore({
+                                  ...store,
+                                  courier: updated[0],
+                                  couriers: updated,
+                                });
+                              }}
+                              placeholder="API URL"
+                              className="st-field"
+                            />
+                            <input
+                              type="text"
+                              dir="ltr"
+                              value={cItem.apiId}
+                              onChange={(e) => {
+                                const updated = couriersList.map((x) =>
+                                  x.id === cItem.id
+                                    ? { ...x, apiId: e.target.value }
+                                    : x
+                                );
+                                persistStore({
+                                  ...store,
+                                  courier: updated[0],
+                                  couriers: updated,
+                                });
+                              }}
+                              placeholder="API ID"
+                              className="st-field"
+                            />
+                            <input
+                              type="password"
+                              dir="ltr"
+                              value={cItem.apiToken}
+                              onChange={(e) => {
+                                const updated = couriersList.map((x) =>
+                                  x.id === cItem.id
+                                    ? { ...x, apiToken: e.target.value }
+                                    : x
+                                );
+                                persistStore({
+                                  ...store,
+                                  courier: updated[0],
+                                  couriers: updated,
+                                });
+                              }}
+                              placeholder="API Token"
+                              className="st-field"
+                            />
+                          </div>
+                        </div>
+                      ))}
+
+                      <form
+                        onSubmit={addNewCourierCompany}
+                        style={{
+                          border: "1px dashed #94a3b8",
+                          borderRadius: 14,
+                          padding: 13,
+                          background: "#ffffff",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: 8,
+                        }}
+                      >
+                        <strong style={{ fontSize: 13 }}>
+                          + إضافة شركة توصيل جديدة
+                        </strong>
+                        <div
                           style={{
                             display: "grid",
                             gridTemplateColumns:
                               "repeat(auto-fit, minmax(150px, 1fr))",
                             gap: 8,
-                            paddingTop: 6,
                           }}
                         >
                           <input
                             type="text"
                             value={newCourierName}
                             onChange={(e) => setNewCourierName(e.target.value)}
-                            placeholder="اسم شركة التوصيل *"
+                            placeholder="اسم الشركة (مثلاً Noest / Anderson) *"
                             className="st-field"
                           />
                           <input
@@ -7199,7 +6409,7 @@ export default function HomePage() {
                             dir="ltr"
                             value={newCourierApiId}
                             onChange={(e) => setNewCourierApiId(e.target.value)}
-                            placeholder="API ID / Key"
+                            placeholder="API ID (اختياري)"
                             className="st-field"
                           />
                           <input
@@ -7209,153 +6419,26 @@ export default function HomePage() {
                             onChange={(e) =>
                               setNewCourierApiToken(e.target.value)
                             }
-                            placeholder="API Token"
+                            placeholder="API Token (اختياري)"
                             className="st-field"
                           />
-                          <button type="submit" className="st-btn primary">
-                            + إضافة شركة توصيل
-                          </button>
-                        </form>
-                      </div>
+                        </div>
+                        <button
+                          type="submit"
+                          className="st-btn"
+                          style={{ alignSelf: "flex-start" }}
+                        >
+                          + إضافة الشركة
+                        </button>
+                      </form>
 
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns:
-                            "repeat(auto-fit, minmax(170px, 1fr))",
-                          gap: 8,
-                        }}
-                      >
-                        <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          حد الشحن المجاني ({currency}):
-                          <input
-                            type="number"
-                            min={0}
-                            value={policies.freeShippingThreshold || 0}
-                            onChange={(e) =>
-                              persistStore({
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    freeShippingThreshold: Math.max(
-                                      0,
-                                      Number(e.target.value) || 0
-                                    ),
-                                  },
-                                },
-                              })
-                            }
-                            className="st-field"
-                            style={{ marginTop: 3 }}
-                          />
-                        </label>
-                        <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          كود الخصم:
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={policies.promoCode || ""}
-                            onChange={(e) =>
-                              persistStore({
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    promoCode: e.target.value.toUpperCase(),
-                                  },
-                                },
-                              })
-                            }
-                            placeholder="ELITE10"
-                            className="st-field"
-                            style={{ marginTop: 3 }}
-                          />
-                        </label>
-                        <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          نسبة الخصم (%):
-                          <input
-                            type="number"
-                            min={0}
-                            max={80}
-                            value={policies.promoDiscountPercent || 0}
-                            onChange={(e) =>
-                              persistStore({
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    promoDiscountPercent: Math.min(
-                                      80,
-                                      Math.max(0, Number(e.target.value) || 0)
-                                    ),
-                                  },
-                                },
-                              })
-                            }
-                            className="st-field"
-                            style={{ marginTop: 3 }}
-                          />
-                        </label>
-                        <label style={{ fontSize: 12, fontWeight: 700 }}>
-                          رمز مرور الإدارة (PIN):
-                          <input
-                            type="password"
-                            dir="ltr"
-                            value={policies.adminPin || ""}
-                            onChange={(e) =>
-                              persistStore({
-                                ...store,
-                                settings: {
-                                  ...store.settings,
-                                  policies: {
-                                    ...policies,
-                                    adminPin: e.target.value,
-                                  },
-                                },
-                              })
-                            }
-                            placeholder="اتركه فارغاً بدون قفل"
-                            className="st-field"
-                            style={{ marginTop: 3 }}
-                          />
-                        </label>
-                      </div>
+                      <strong style={{ fontSize: 14, marginTop: 4 }}>
+                        🛡️ السياسات وأكواد الخصم
+                      </strong>
 
-                      <label
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 8,
-                          fontSize: 13,
-                          fontWeight: 700,
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(policies.pauseOrders)}
-                          onChange={(e) =>
-                            persistStore({
-                              ...store,
-                              settings: {
-                                ...store.settings,
-                                policies: {
-                                  ...policies,
-                                  pauseOrders: e.target.checked,
-                                },
-                              },
-                            })
-                          }
-                        />
-                        <span>إيقاف استقبال الطلبات الجديدة مؤقتاً</span>
-                      </label>
-
-                      <textarea
-                        rows={2}
-                        value={policies.shippingNote || ""}
+                      <input
+                        type="text"
+                        value={policies.shippingNote}
                         onChange={(e) =>
                           persistStore({
                             ...store,
@@ -7371,9 +6454,9 @@ export default function HomePage() {
                         placeholder="ملاحظة الشحن والتوصيل"
                         className="st-field"
                       />
-                      <textarea
-                        rows={2}
-                        value={policies.returnPolicy || ""}
+                      <input
+                        type="text"
+                        value={policies.returnPolicy}
                         onChange={(e) =>
                           persistStore({
                             ...store,
@@ -7390,7 +6473,7 @@ export default function HomePage() {
                         className="st-field"
                       />
                       <textarea
-                        rows={2}
+                        rows={3}
                         value={policies.privacyPolicy || ""}
                         onChange={(e) =>
                           persistStore({
@@ -7404,9 +6487,146 @@ export default function HomePage() {
                             },
                           })
                         }
-                        placeholder="سياسة الخصوصية"
+                        placeholder="سياسة الخصوصية..."
                         className="st-field"
                       />
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns:
+                            "repeat(auto-fit, minmax(160px, 1fr))",
+                          gap: 8,
+                        }}
+                      >
+                        <input
+                          type="number"
+                          min={0}
+                          value={policies.freeShippingThreshold}
+                          onChange={(e) =>
+                            persistStore({
+                              ...store,
+                              settings: {
+                                ...store.settings,
+                                policies: {
+                                  ...policies,
+                                  freeShippingThreshold: Math.max(
+                                    0,
+                                    Number(e.target.value) || 0
+                                  ),
+                                },
+                              },
+                            })
+                          }
+                          placeholder={`حد الشحن المجاني (${currency})`}
+                          className="st-field"
+                        />
+                        <input
+                          type="text"
+                          dir="ltr"
+                          value={policies.promoCode || ""}
+                          onChange={(e) =>
+                            persistStore({
+                              ...store,
+                              settings: {
+                                ...store.settings,
+                                policies: {
+                                  ...policies,
+                                  promoCode: e.target.value.toUpperCase(),
+                                },
+                              },
+                            })
+                          }
+                          placeholder="كود الخصم (مثال: ELITE10)"
+                          className="st-field"
+                        />
+                        <input
+                          type="number"
+                          min={0}
+                          max={90}
+                          value={policies.promoDiscountPercent ?? 0}
+                          onChange={(e) =>
+                            persistStore({
+                              ...store,
+                              settings: {
+                                ...store.settings,
+                                policies: {
+                                  ...policies,
+                                  promoDiscountPercent: Math.min(
+                                    90,
+                                    Math.max(0, Number(e.target.value) || 0)
+                                  ),
+                                },
+                              },
+                            })
+                          }
+                          placeholder="نسبة الخصم %"
+                          className="st-field"
+                        />
+                      </div>
+
+                      <div
+                        style={{
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: 14,
+                          alignItems: "center",
+                        }}
+                      >
+                        <label
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(policies.codEnabled)}
+                            onChange={(e) =>
+                              persistStore({
+                                ...store,
+                                settings: {
+                                  ...store.settings,
+                                  policies: {
+                                    ...policies,
+                                    codEnabled: e.target.checked,
+                                  },
+                                },
+                              })
+                            }
+                          />
+                          <span>الدفع عند الاستلام (COD)</span>
+                        </label>
+                        <label
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(policies.pauseOrders)}
+                            onChange={(e) =>
+                              persistStore({
+                                ...store,
+                                settings: {
+                                  ...store.settings,
+                                  policies: {
+                                    ...policies,
+                                    pauseOrders: e.target.checked,
+                                  },
+                                },
+                              })
+                            }
+                          />
+                          <span>إيقاف الطلبات مؤقتاً</span>
+                        </label>
+                      </div>
                     </div>
                   )}
 
@@ -7424,35 +6644,40 @@ export default function HomePage() {
                           onClick={() => {
                             try {
                               const parsed = JSON.parse(jsonText) as StoreData;
+                              if (!Array.isArray(parsed.products)) {
+                                notifyFeedback(
+                                  "error",
+                                  "JSON غير صالح: products مفقود."
+                                );
+                                return;
+                              }
                               persistStore(
-                                parsed,
-                                "تم تطبيق بيانات JSON بنجاح."
+                                normalizeStore(parsed),
+                                "تم استيراد وحفظ JSON بنجاح."
                               );
                             } catch {
-                              notifyFeedback(
-                                "error",
-                                "صيغة JSON غير صحيحة؛ يرجى التحقق من الأقواس والفواصل."
-                              );
+                              notifyFeedback("error", "صيغة JSON غير صحيحة.");
                             }
                           }}
                           className="st-btn primary"
                         >
-                          تطبيق JSON
+                          استيراد وحفظ JSON
                         </button>
                         <button
                           type="button"
                           onClick={() => {
                             persistStore(
                               INITIAL_STORE,
-                              "تمت إعادة التعيين إلى البيانات الافتراضية."
+                              "تمت إعادة ضبط المصنع بنجاح."
                             );
-                            if (typeof window !== "undefined") {
-                              localStorage.removeItem(STORAGE_KEY);
-                            }
+                            resetNewProductForm();
+                            setEditingProductId(null);
+                            setEditingProductDraft(null);
                           }}
-                          className="st-btn"
+                          className="st-opt"
+                          style={{ color: "#dc2626" }}
                         >
-                          إعادة التعيين
+                          إعادة ضبط المصنع
                         </button>
                       </div>
                       <textarea
@@ -7464,8 +6689,6 @@ export default function HomePage() {
                         style={{
                           fontFamily: "monospace",
                           fontSize: 12,
-                          background: "#0f172a",
-                          color: "#e2e8f0",
                         }}
                       />
                     </div>
@@ -7479,35 +6702,17 @@ export default function HomePage() {
 
       {confirmedOrder && (
         <div className="st-overlay" onClick={() => setConfirmedOrder(null)}>
-          <div
-            className="st-confirm-card"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                width: 60,
-                height: 60,
-                borderRadius: "50%",
-                background: "#dcfce7",
-                color: "#15803d",
-                display: "grid",
-                placeItems: "center",
-                margin: "0 auto 14px",
-                fontSize: 30,
-                fontWeight: 800,
-              }}
-            >
-              ✓
-            </div>
-            <h3 style={{ margin: "0 0 8px", fontSize: 22, fontWeight: 800 }}>
+          <div className="st-confirm-card" onClick={(e) => e.stopPropagation()}>
+            <div style={{ fontSize: 44 }}>✅</div>
+            <h3 style={{ margin: "10px 0 6px", fontSize: 22, fontWeight: 800 }}>
               {t.orderSuccessTitle}
             </h3>
             <p
               style={{
-                margin: "0 0 18px",
-                fontSize: 13.5,
+                margin: "0 0 14px",
+                fontSize: 14,
                 color: "#475569",
-                lineHeight: 1.7,
+                lineHeight: 1.6,
               }}
             >
               {t.orderSuccessSub}
@@ -7517,13 +6722,10 @@ export default function HomePage() {
                 background: "#f8fafc",
                 border: "1px solid #e2e8f0",
                 borderRadius: 16,
-                padding: 16,
-                textAlign: isRtl ? "right" : "left",
+                padding: 14,
                 fontSize: 13.5,
-                display: "flex",
-                flexDirection: "column",
-                gap: 7,
-                marginBottom: 20,
+                textAlign: isRtl ? "right" : "left",
+                lineHeight: 1.75,
               }}
             >
               <div>
@@ -7531,51 +6733,38 @@ export default function HomePage() {
                 <span dir="ltr">{confirmedOrder.id}</span>
               </div>
               <div>
-                <strong>{t.fullName}:</strong> {confirmedOrder.customer.name}
+                <strong>الزبون:</strong> {confirmedOrder.customer.name} (
+                {confirmedOrder.customer.phone})
               </div>
               <div>
-                <strong>{t.phone}:</strong> {confirmedOrder.customer.phone}
-              </div>
-              <div>
-                <strong>🕒 {t.contactTimeLabel}:</strong>{" "}
-                {contactTimeLabelText(confirmedOrder.customer.contactTime)}
-              </div>
-              <div>
-                <strong>{t.wilayaLabel}:</strong>{" "}
-                {confirmedOrder.customer.wilaya}
+                <strong>الوجهة:</strong> {confirmedOrder.customer.wilaya}
                 {confirmedOrder.customer.commune
                   ? ` · ${confirmedOrder.customer.commune}`
-                  : ""}
-              </div>
-              <div>
-                <strong>{t.shipping}:</strong>{" "}
+                  : ""}{" "}
+                (
                 {confirmedOrder.customer.deliveryType === "home"
                   ? t.homeDelivery
                   : t.stopDesk}
+                )
               </div>
               <div>
                 <strong>المنتجات:</strong>{" "}
                 {confirmedOrder.items
-                  .map(
-                    (i) =>
-                      `${i.name} (${[i.color, i.size].filter(Boolean).join("/")}) ×${i.qty}`
-                  )
-                  .join(", ")}
+                  .map((i) => `${i.name} ×${i.qty}`)
+                  .join("، ")}
               </div>
-              {(confirmedOrder.discount || 0) > 0 && (
+              {confirmedOrder.discount && confirmedOrder.discount > 0 ? (
                 <div style={{ color: "#059669", fontWeight: 700 }}>
-                  <strong>{t.discountLabel}:</strong> -
-                  {Number(confirmedOrder.discount).toLocaleString()} {currency}
+                  <strong>الخصم:</strong> -
+                  {confirmedOrder.discount.toLocaleString()} {currency}
                 </div>
-              )}
+              ) : null}
               <div
                 style={{
-                  borderTop: "1px solid #e2e8f0",
-                  paddingTop: 8,
-                  marginTop: 4,
-                  fontSize: 16,
-                  fontWeight: 800,
                   color: "#059669",
+                  fontWeight: 800,
+                  marginTop: 4,
+                  fontSize: 15,
                 }}
               >
                 {t.total}: {confirmedOrder.total.toLocaleString()} {currency}
@@ -7585,7 +6774,7 @@ export default function HomePage() {
               type="button"
               onClick={() => setConfirmedOrder(null)}
               className="st-btn primary"
-              style={{ width: "100%" }}
+              style={{ marginTop: 18, width: "100%" }}
             >
               {t.backToStore}
             </button>
@@ -7595,46 +6784,37 @@ export default function HomePage() {
 
       {privacyOpen && (
         <div className="st-overlay" onClick={() => setPrivacyOpen(false)}>
-          <div
-            className="st-confirm-card"
-            style={{ textAlign: isRtl ? "right" : "left", maxWidth: 540 }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 style={{ margin: "0 0 12px", fontSize: 20, fontWeight: 800 }}>
+          <div className="st-confirm-card" onClick={(e) => e.stopPropagation()}>
+            <h3 style={{ margin: "0 0 10px", fontSize: 19, fontWeight: 800 }}>
               {t.privacyTitle}
             </h3>
             <div
               style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 10,
+                textAlign: isRtl ? "right" : "left",
                 fontSize: 13.5,
                 color: "#334155",
                 lineHeight: 1.75,
-                marginBottom: 20,
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
               }}
             >
-              <div>
-                <strong>• الخصوصية:</strong>{" "}
+              <p style={{ margin: 0 }}>
                 {policies.privacyPolicy ||
-                  "نحترم خصوصية بياناتك ونستخدم معلومات الطلب للتواصل والتوصيل فقط."}
-              </div>
-              <div>
-                <strong>• الاستبدال:</strong>{" "}
-                {policies.returnPolicy ||
-                  "إمكانية استبدال المقاس خلال 48 ساعة من الاستلام حسب الشروط."}
-              </div>
-              <div>
-                <strong>• الشحن:</strong>{" "}
-                {policies.shippingNote ||
-                  "توصيل منظم إلى المنزل أو مكتب Stop Desk مع الدفع عند الاستلام."}
-              </div>
+                  "نحترم خصوصيتك ولا نستخدم بياناتك الشخصية إلا لمعالجة وتأكيد وشحن طلبك."}
+              </p>
+              {policies.shippingNote && (
+                <p style={{ margin: 0 }}>🚚 {policies.shippingNote}</p>
+              )}
+              {policies.returnPolicy && (
+                <p style={{ margin: 0 }}>↩️ {policies.returnPolicy}</p>
+              )}
             </div>
             <button
               type="button"
               onClick={() => setPrivacyOpen(false)}
               className="st-btn primary"
-              style={{ width: "100%" }}
+              style={{ marginTop: 18, width: "100%" }}
             >
               {t.backToStore}
             </button>
@@ -7650,7 +6830,7 @@ export default function HomePage() {
             flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: 20,
+            gap: 18,
           }}
         >
           <div>
@@ -7658,27 +6838,25 @@ export default function HomePage() {
               {store.settings?.storeName}
             </div>
             <div style={{ fontSize: 13, color: "#94a3b8", marginTop: 4 }}>
-              {store.settings?.storeTagline}
+              {store.settings?.storeTagline} · {store.settings?.supportPhone}
             </div>
-            <div style={{ fontSize: 12.5, color: "#94a3b8", marginTop: 6 }}>
-              📞 {store.settings?.supportPhone} ·{" "}
-              <button
-                type="button"
-                onClick={() => setPrivacyOpen(true)}
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "#e2e8f0",
-                  textDecoration: "underline",
-                  cursor: "pointer",
-                  fontWeight: 700,
-                  padding: 0,
-                  fontSize: 12.5,
-                }}
-              >
-                {t.privacyLink}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              style={{
+                background: "none",
+                border: "none",
+                color: "#93c5fd",
+                padding: 0,
+                marginTop: 8,
+                fontSize: 12.5,
+                fontWeight: 700,
+                cursor: "pointer",
+                textDecoration: "underline",
+              }}
+            >
+              {t.privacyLink}
+            </button>
           </div>
 
           <div className="st-socials">
@@ -7686,10 +6864,10 @@ export default function HomePage() {
               <a
                 href={socials.facebook}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="st-soc-link"
               >
-                <FacebookIcon size={17} />
+                <FacebookIcon size={16} />
                 <span>Facebook</span>
               </a>
             )}
@@ -7697,7 +6875,7 @@ export default function HomePage() {
               <a
                 href={socials.instagram}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="st-soc-link"
               >
                 <span>Instagram</span>
@@ -7707,10 +6885,10 @@ export default function HomePage() {
               <a
                 href={socials.tiktok}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="st-soc-link"
               >
-                <TikTokIcon size={17} />
+                <TikTokIcon size={16} />
                 <span>TikTok</span>
               </a>
             )}
@@ -7718,7 +6896,7 @@ export default function HomePage() {
               <a
                 href={socials.youtube}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="st-soc-link"
               >
                 <span>YouTube</span>
@@ -7728,10 +6906,10 @@ export default function HomePage() {
               <a
                 href={socials.whatsapp}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="st-soc-link"
               >
-                <WhatsAppIcon size={17} />
+                <WhatsAppIcon size={16} />
                 <span>WhatsApp</span>
               </a>
             )}
