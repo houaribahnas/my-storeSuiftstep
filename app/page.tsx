@@ -166,18 +166,64 @@ export interface StoreAdminConfig {
   ttAdsToken: string;
 }
 
-const FALLBACK_PRODUCT_IMAGE =
+const SNEAKER_ART =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">' +
-      '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#f1f5f9"/><stop offset="100%" stop-color="#e2e8f0"/></linearGradient></defs>' +
-      '<rect width="800" height="800" fill="url(#g)"/>' +
-      '<rect x="170" y="200" width="460" height="330" rx="32" fill="#ffffff" stroke="#cbd5e1" stroke-width="4"/>' +
-      '<circle cx="310" cy="325" r="40" fill="#94a3b8"/>' +
-      '<path d="M215 475 L340 360 L435 442 L505 382 L585 475 Z" fill="#0ea5e9" fill-opacity="0.75"/>' +
-      '<text x="400" y="605" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="28" font-weight="700" fill="#334155">Store Product</text>' +
-      '</svg>'
+      '<defs>' +
+        '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#eff6ff"/>' +
+          '<stop offset="55%" stop-color="#e0f2fe"/>' +
+          '<stop offset="100%" stop-color="#dbeafe"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="shoe" x1="0" y1="0" x2="1" y2="0.5">' +
+          '<stop offset="0%" stop-color="#0f172a"/>' +
+          '<stop offset="65%" stop-color="#1e293b"/>' +
+          '<stop offset="100%" stop-color="#0284c7"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<rect width="800" height="800" fill="url(#bg)"/>' +
+      '<circle cx="400" cy="390" r="245" fill="#ffffff" fill-opacity="0.72"/>' +
+      '<ellipse cx="405" cy="545" rx="220" ry="26" fill="#0f172a" fill-opacity="0.12"/>' +
+      '<path d="M185 485 Q200 535 265 538 L585 538 Q630 536 632 496 L628 472 L192 472 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="3"/>' +
+      '<path d="M192 472 L245 315 Q255 295 282 302 L345 335 L425 385 Q505 425 612 442 Q634 446 632 475 Z" fill="url(#shoe)"/>' +
+      '<path d="M350 340 L372 395 M382 358 L404 410 M414 375 L436 422" stroke="#f8fafc" stroke-width="6" stroke-linecap="round"/>' +
+      '<path d="M295 452 Q410 432 535 462" stroke="#38bdf8" stroke-width="8" fill="none" stroke-linecap="round"/>' +
+      '<text x="400" y="650" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="26" font-weight="800" fill="#0f172a">DAILY COMFORT EDITION</text>' +
+    '</svg>'
   );
+
+const WATCH_ART =
+  'data:image/svg+xml;utf8,' +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">' +
+      '<defs>' +
+        '<linearGradient id="bgw" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#f8fafc"/>' +
+          '<stop offset="100%" stop-color="#e2e8f0"/>' +
+        '</linearGradient>' +
+        '<linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="#334155"/>' +
+          '<stop offset="50%" stop-color="#0f172a"/>' +
+          '<stop offset="100%" stop-color="#0284c7"/>' +
+        '</linearGradient>' +
+      '</defs>' +
+      '<rect width="800" height="800" fill="url(#bgw)"/>' +
+      '<circle cx="400" cy="390" r="245" fill="#ffffff" fill-opacity="0.78"/>' +
+      '<rect x="335" y="135" width="130" height="120" rx="22" fill="#1e293b"/>' +
+      '<rect x="335" y="525" width="130" height="120" rx="22" fill="#1e293b"/>' +
+      '<circle cx="400" cy="390" r="142" fill="url(#metal)" stroke="#cbd5e1" stroke-width="10"/>' +
+      '<circle cx="400" cy="390" r="114" fill="#0f172a"/>' +
+      '<circle cx="400" cy="390" r="102" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 10"/>' +
+      '<line x1="400" y1="390" x2="400" y2="305" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>' +
+      '<line x1="400" y1="390" x2="465" y2="355" stroke="#38bdf8" stroke-width="6" stroke-linecap="round"/>' +
+      '<circle cx="400" cy="390" r="9" fill="#38bdf8"/>' +
+      '<rect x="544" y="370" width="18" height="40" rx="5" fill="#475569"/>' +
+      '<text x="400" y="685" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="25" font-weight="800" fill="#0f172a">SIGNATURE CHRONO</text>' +
+    '</svg>'
+  );
+
+const FALLBACK_PRODUCT_IMAGE = SNEAKER_ART;
 
 function readImageAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve) => {
@@ -206,7 +252,7 @@ const INITIAL_PRODUCTS: StoreProduct[] = [
     descEn: 'Lightweight cushioned sneaker for all-day comfort with cash on delivery after inspection.',
     sizes: ['40', '41', '42', '43', '44'],
     colors: ['أسود', 'أبيض', 'رمادي'],
-    images: [FALLBACK_PRODUCT_IMAGE, FALLBACK_PRODUCT_IMAGE],
+    images: [SNEAKER_ART, WATCH_ART],
   },
   {
     id: 'prod-2',
@@ -221,7 +267,7 @@ const INITIAL_PRODUCTS: StoreProduct[] = [
     descEn: 'Refined everyday and formal watch with fast delivery.',
     sizes: ['قياسي'],
     colors: ['أسود', 'فضي'],
-    images: [FALLBACK_PRODUCT_IMAGE],
+    images: [WATCH_ART, SNEAKER_ART],
   },
 ];
 
@@ -235,8 +281,8 @@ const INITIAL_CONFIG: StoreAdminConfig = {
   whatsapp: '213550000000',
   carrier: 'yalidine',
   primaryColor: '#0f172a',
-  accentColor: '#0ea5e9',
-  bgColor: '#f8fafc',
+  accentColor: '#0284c7',
+  bgColor: '#f1f5f9',
   fbPixelId: '',
   fbAdsToken: '',
   ttPixelId: '',
@@ -251,11 +297,8 @@ const INITIAL_VISITOR_STATS: VisitorStats = {
   sources: { مباشر: 1 },
 };
 
-const STORAGE_KEY = 'MY_STORE_V5_FINAL';
+const STORAGE_KEY = 'MY_STORE_V6_SHOWCASE';
 
-// ==========================================
-// 1. معرض المنتج وخيارات المقاس واللون
-// ==========================================
 function ProductShowcase({
   product,
   selectedSize,
@@ -290,9 +333,9 @@ function ProductShowcase({
         style={{
           position: 'relative',
           aspectRatio: '1 / 1',
-          borderRadius: 20,
+          borderRadius: 22,
           overflow: 'hidden',
-          background: '#f1f5f9',
+          background: 'linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%)',
           border: '1px solid #e2e8f0',
           cursor: 'zoom-in',
         }}
@@ -301,21 +344,37 @@ function ProductShowcase({
           <span
             style={{
               position: 'absolute',
-              top: 12,
-              right: 12,
+              top: 14,
+              right: 14,
               zIndex: 2,
               background: accentColor,
               color: '#ffffff',
-              padding: '5px 12px',
+              padding: '6px 14px',
               borderRadius: 999,
-              fontSize: 12,
-              fontWeight: 700,
-              boxShadow: '0 6px 16px rgba(15,23,42,0.16)',
+              fontSize: 12.5,
+              fontWeight: 800,
+              boxShadow: '0 8px 20px rgba(15,23,42,0.18)',
             }}
           >
             {product.badgeText}
           </span>
         )}
+        <span
+          style={{
+            position: 'absolute',
+            bottom: 14,
+            left: 14,
+            zIndex: 2,
+            background: 'rgba(15,23,42,0.72)',
+            color: '#ffffff',
+            padding: '5px 11px',
+            borderRadius: 999,
+            fontSize: 11.5,
+            fontWeight: 700,
+          }}
+        >
+          {zoomed ? 'تصغير الصورة' : 'تكبير الصورة'}
+        </span>
         <img
           src={currentImg}
           alt={product.nameAr}
@@ -324,7 +383,7 @@ function ProductShowcase({
             height: '100%',
             objectFit: 'cover',
             display: 'block',
-            transform: zoomed ? 'scale(1.22)' : 'scale(1)',
+            transform: zoomed ? 'scale(1.24)' : 'scale(1)',
             transition: 'transform 0.25s ease',
           }}
           onError={(e) => {
@@ -347,14 +406,15 @@ function ProductShowcase({
                 type="button"
                 onClick={() => setActiveIndex(idx)}
                 style={{
-                  width: 68,
-                  height: 68,
+                  width: 72,
+                  height: 72,
                   padding: 0,
-                  borderRadius: 12,
+                  borderRadius: 14,
                   overflow: 'hidden',
                   cursor: 'pointer',
                   border: active ? `2.5px solid ${accentColor}` : '1px solid #cbd5e1',
                   background: '#fff',
+                  boxShadow: active ? `0 6px 16px ${accentColor}26` : 'none',
                 }}
               >
                 <img
@@ -376,8 +436,8 @@ function ProductShowcase({
       )}
 
       {product.sizes.length > 0 && (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 14 }}>
+          <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 10 }}>
             اختر المقاس: <span style={{ color: accentColor }}>{selectedSize || '-'}</span>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -389,7 +449,7 @@ function ProductShowcase({
                   type="button"
                   onClick={() => onSelectSize(sz)}
                   style={{
-                    padding: '8px 14px',
+                    padding: '8px 15px',
                     borderRadius: 12,
                     cursor: 'pointer',
                     fontWeight: 700,
@@ -408,8 +468,8 @@ function ProductShowcase({
       )}
 
       {product.colors.length > 0 && (
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8 }}>
+        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 14 }}>
+          <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 10 }}>
             اختر اللون: <span style={{ color: accentColor }}>{selectedColor || '-'}</span>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -421,7 +481,7 @@ function ProductShowcase({
                   type="button"
                   onClick={() => onSelectColor(col)}
                   style={{
-                    padding: '8px 14px',
+                    padding: '8px 15px',
                     borderRadius: 12,
                     cursor: 'pointer',
                     fontWeight: 700,
@@ -442,9 +502,6 @@ function ProductShowcase({
   );
 }
 
-// ==========================================
-// 2. نموذج الطلب السريع + الطلبات المتروكة + الحظر
-// ==========================================
 function CheckoutPanel({
   product,
   selectedSize,
@@ -628,7 +685,7 @@ function CheckoutPanel({
 
   const fieldStyle: React.CSSProperties = {
     width: '100%',
-    padding: '10px 12px',
+    padding: '11px 13px',
     borderRadius: 12,
     border: '1px solid #cbd5e1',
     background: '#ffffff',
@@ -636,16 +693,26 @@ function CheckoutPanel({
   };
 
   return (
-    <div id="checkout-form-anchor" style={{ display: 'grid', gap: 16 }}>
+    <div
+      id="checkout-form-anchor"
+      style={{
+        background: '#f8fafc',
+        border: '1px solid #e2e8f0',
+        borderRadius: 22,
+        padding: 20,
+        display: 'grid',
+        gap: 16,
+      }}
+    >
       <div
         style={{
           background: '#ecfdf5',
           border: '1px solid #bbf7d0',
           color: '#166534',
-          padding: '10px 14px',
+          padding: '11px 14px',
           borderRadius: 12,
           fontSize: 13,
-          fontWeight: 700,
+          fontWeight: 800,
         }}
       >
         الدفع نقداً عند الاستلام بعد المعاينة — بدون دفع مسبق
@@ -657,10 +724,10 @@ function CheckoutPanel({
             background: '#fef2f2',
             border: '1px solid #fecaca',
             color: '#b91c1c',
-            padding: '10px 14px',
+            padding: '11px 14px',
             borderRadius: 12,
             fontSize: 13,
-            fontWeight: 700,
+            fontWeight: 800,
           }}
         >
           {errorMsg}
@@ -753,7 +820,7 @@ function CheckoutPanel({
 
         <div
           style={{
-            background: '#f8fafc',
+            background: '#ffffff',
             border: '1px solid #e2e8f0',
             borderRadius: 16,
             padding: 16,
@@ -778,7 +845,7 @@ function CheckoutPanel({
             style={{
               display: 'flex',
               justifyContent: 'space-between',
-              fontSize: 17,
+              fontSize: 18,
               fontWeight: 800,
               paddingTop: 10,
               borderTop: '1px dashed #cbd5e1',
@@ -796,7 +863,7 @@ function CheckoutPanel({
             style={{
               flex: 1,
               minWidth: 160,
-              padding: '12px 18px',
+              padding: '13px 18px',
               borderRadius: 14,
               border: 'none',
               background: config.accentColor,
@@ -804,7 +871,7 @@ function CheckoutPanel({
               fontWeight: 800,
               fontSize: 15,
               cursor: 'pointer',
-              boxShadow: '0 8px 20px rgba(14,165,233,0.22)',
+              boxShadow: '0 10px 22px rgba(2,132,199,0.24)',
             }}
           >
             تأكيد الطلب الآن
@@ -813,7 +880,7 @@ function CheckoutPanel({
             type="button"
             onClick={handleWhatsappSend}
             style={{
-              padding: '12px 16px',
+              padding: '13px 16px',
               borderRadius: 14,
               border: 'none',
               background: '#16a34a',
@@ -864,9 +931,6 @@ function CheckoutPanel({
   );
 }
 
-// ==========================================
-// 3. لوحة الإدارة الشاملة والمحمية برمز PIN
-// ==========================================
 function ProAdminSection({
   products,
   orders,
@@ -1051,7 +1115,7 @@ function ProAdminSection({
   const remoteCodes = ['01', '08', '11', '33', '37', '49', '50', '52', '53', '54', '56'];
 
   return (
-    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 20, padding: 22, display: 'grid', gap: 20 }}>
+    <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: 22, padding: 24, display: 'grid', gap: 20 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
         <div>
           <h2 style={{ fontSize: 20, fontWeight: 800 }}>لوحة إدارة المتجر والزوار</h2>
@@ -1242,7 +1306,7 @@ function ProAdminSection({
                         <button
                           type="button"
                           onClick={() => onConvertAbandonedToOrder(ab)}
-                          style={{ padding: '4px 10px', borderRadius: 8, border: 'none', background: '#0ea5e9', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
+                          style={{ padding: '4px 10px', borderRadius: 8, border: 'none', background: '#0284c7', color: '#fff', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}
                         >
                           تحويل لطلب مؤكد
                         </button>
@@ -1486,9 +1550,6 @@ function ProAdminSection({
   );
 }
 
-// ==========================================
-// 4. الصفحة الرئيسية والواجهة النهائية
-// ==========================================
 export default function HomePage() {
   const [products, setProducts] = useState<StoreProduct[]>(INITIAL_PRODUCTS);
   const [orders, setOrders] = useState<OrderRecord[]>([]);
@@ -1688,12 +1749,17 @@ export default function HomePage() {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const discountPercent =
+    currentProduct.oldPriceDzd && currentProduct.oldPriceDzd > currentProduct.priceDzd
+      ? Math.round(((currentProduct.oldPriceDzd - currentProduct.priceDzd) / currentProduct.oldPriceDzd) * 100)
+      : 0;
+
   return (
     <div
       dir="rtl"
       style={{
         minHeight: '100vh',
-        background: config.bgColor,
+        background: `radial-gradient(circle at top right, ${config.accentColor}14 0%, ${config.bgColor} 45%, #e2e8f0 100%)`,
         color: '#0f172a',
         fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Kufi Arabic", sans-serif',
       }}
@@ -1728,7 +1794,7 @@ export default function HomePage() {
           top: 0,
           zIndex: 30,
           background: 'rgba(255,255,255,0.92)',
-          backdropFilter: 'blur(10px)',
+          backdropFilter: 'blur(12px)',
           borderBottom: '1px solid #e2e8f0',
           padding: '12px 20px',
         }}
@@ -1744,43 +1810,69 @@ export default function HomePage() {
             flexWrap: 'wrap',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
             <div
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 12,
-                background: config.primaryColor,
+                width: 40,
+                height: 40,
+                borderRadius: 13,
+                background: `linear-gradient(135deg, ${config.primaryColor}, ${config.accentColor})`,
                 color: '#ffffff',
                 display: 'grid',
                 placeItems: 'center',
                 fontWeight: 800,
-                fontSize: 17,
+                fontSize: 18,
+                boxShadow: '0 6px 16px rgba(15,23,42,0.14)',
               }}
             >
               {config.storeNameAr.trim().charAt(0) || 'م'}
             </div>
-            <div style={{ fontWeight: 800, fontSize: 18, color: config.primaryColor }}>
-              {config.storeNameAr}
+            <div>
+              <div style={{ fontWeight: 800, fontSize: 18, color: config.primaryColor, lineHeight: 1.2 }}>
+                {config.storeNameAr}
+              </div>
+              <div style={{ fontSize: 11.5, color: '#64748b', fontWeight: 600 }}>
+                متجر إلكتروني • توصيل 58 ولاية
+              </div>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAdmin((v) => !v)}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 11,
-              border: '1px solid #cbd5e1',
-              background: showAdmin ? config.primaryColor : '#ffffff',
-              color: showAdmin ? '#ffffff' : '#0f172a',
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: 'pointer',
-            }}
-          >
-            {showAdmin ? 'العودة إلى المتجر' : 'لوحة الإدارة'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {!showAdmin && (
+              <button
+                type="button"
+                onClick={scrollToCheckout}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 11,
+                  border: 'none',
+                  background: config.accentColor,
+                  color: '#ffffff',
+                  fontWeight: 700,
+                  fontSize: 13,
+                  cursor: 'pointer',
+                }}
+              >
+                اطلب الآن
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAdmin((v) => !v)}
+              style={{
+                padding: '8px 14px',
+                borderRadius: 11,
+                border: '1px solid #cbd5e1',
+                background: showAdmin ? config.primaryColor : '#ffffff',
+                color: showAdmin ? '#ffffff' : '#0f172a',
+                fontWeight: 700,
+                fontSize: 13,
+                cursor: 'pointer',
+              }}
+            >
+              {showAdmin ? 'العودة إلى المتجر' : 'لوحة الإدارة'}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -1819,39 +1911,117 @@ export default function HomePage() {
           />
         ) : (
           <>
-            {/* واجهة دخول جذابة للمشتري */}
+            {/* واجهة دخول جذابة ومصممة للمشتري */}
             <section
               style={{
-                background: `linear-gradient(135deg, ${config.primaryColor} 0%, #1e293b 100%)`,
+                background: `linear-gradient(125deg, ${config.primaryColor} 0%, #1e293b 58%, ${config.accentColor} 140%)`,
                 color: '#ffffff',
-                borderRadius: 24,
-                padding: '28px 24px',
+                borderRadius: 26,
+                padding: 'clamp(22px, 4vw, 36px) clamp(20px, 4vw, 34px)',
                 display: 'grid',
-                gap: 14,
-                boxShadow: '0 14px 34px rgba(15,23,42,0.12)',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                gap: 24,
+                alignItems: 'center',
+                boxShadow: '0 18px 40px rgba(15,23,42,0.16)',
               }}
             >
-              <h1 style={{ fontSize: 'clamp(22px, 3vw, 32px)', fontWeight: 800, lineHeight: 1.3 }}>
-                {config.heroTitle}
-              </h1>
-              <p style={{ color: '#cbd5e1', fontSize: 14.5, maxWidth: 720 }}>
-                {config.heroSubtitle}
-              </p>
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 4 }}>
-                <span style={{ background: 'rgba(255,255,255,0.12)', padding: '5px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 600 }}>
-                  توصيل إلى 58 ولاية وبلدياتها
+              <div style={{ display: 'grid', gap: 12 }}>
+                <span
+                  style={{
+                    width: 'fit-content',
+                    background: 'rgba(255,255,255,0.14)',
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    padding: '5px 13px',
+                    borderRadius: 999,
+                    fontSize: 12,
+                    fontWeight: 700,
+                  }}
+                >
+                  تسوق مباشر • الدفع عند الاستلام
                 </span>
-                <span style={{ background: 'rgba(255,255,255,0.12)', padding: '5px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 600 }}>
-                  معاينة قبل الدفع
-                </span>
-                <span style={{ background: 'rgba(255,255,255,0.12)', padding: '5px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 600 }}>
-                  تأكيد سريع للهاتف أو واتساب
-                </span>
+                <h1 style={{ fontSize: 'clamp(24px, 3.2vw, 36px)', fontWeight: 800, lineHeight: 1.28 }}>
+                  {config.heroTitle}
+                </h1>
+                <p style={{ color: '#e2e8f0', fontSize: 14.5, lineHeight: 1.7, maxWidth: 620 }}>
+                  {config.heroSubtitle}
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+                  <button
+                    type="button"
+                    onClick={scrollToCheckout}
+                    style={{
+                      padding: '11px 20px',
+                      borderRadius: 13,
+                      border: 'none',
+                      background: '#ffffff',
+                      color: config.primaryColor,
+                      fontWeight: 800,
+                      fontSize: 14,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    اطلب منتجك الآن
+                  </button>
+                  <span style={{ background: 'rgba(15,23,42,0.35)', padding: '10px 14px', borderRadius: 13, fontSize: 12.5, fontWeight: 700 }}>
+                    توصيل إلى 58 ولاية وبلدياتها
+                  </span>
+                  <span style={{ background: 'rgba(15,23,42,0.35)', padding: '10px 14px', borderRadius: 13, fontSize: 12.5, fontWeight: 700 }}>
+                    معاينة قبل الدفع
+                  </span>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  background: 'rgba(255,255,255,0.09)',
+                  border: '1px solid rgba(255,255,255,0.16)',
+                  borderRadius: 22,
+                  padding: 16,
+                  display: 'grid',
+                  gap: 12,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: '#e2e8f0' }}>
+                  <span>المنتج المختار حالياً</span>
+                  <span style={{ fontWeight: 800, color: '#7dd3fc' }}>{currentProduct.catAr}</span>
+                </div>
+                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+                  <img
+                    src={currentProduct.images?.[0] || FALLBACK_PRODUCT_IMAGE}
+                    alt={currentProduct.nameAr}
+                    style={{
+                      width: 82,
+                      height: 82,
+                      borderRadius: 16,
+                      objectFit: 'cover',
+                      background: '#ffffff',
+                      flexShrink: 0,
+                    }}
+                  />
+                  <div style={{ display: 'grid', gap: 4 }}>
+                    <div style={{ fontWeight: 800, fontSize: 16 }}>{currentProduct.nameAr}</div>
+                    <div style={{ fontSize: 18, fontWeight: 800, color: '#7dd3fc' }}>
+                      {currentProduct.priceDzd.toLocaleString('en-US')} د.ج
+                    </div>
+                  </div>
+                </div>
               </div>
             </section>
 
             {/* شريط البحث والتصفية السريعة */}
-            <section style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+            <section
+              style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                borderRadius: 18,
+                padding: '14px 18px',
+                display: 'flex',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
               <input
                 type="search"
                 value={searchQuery}
@@ -1863,7 +2033,7 @@ export default function HomePage() {
                   padding: '9px 14px',
                   borderRadius: 12,
                   border: '1px solid #cbd5e1',
-                  background: '#ffffff',
+                  background: '#f8fafc',
                   fontSize: 13.5,
                 }}
               />
@@ -1877,7 +2047,7 @@ export default function HomePage() {
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
                       style={{
-                        padding: '7px 14px',
+                        padding: '7px 15px',
                         borderRadius: 999,
                         cursor: 'pointer',
                         fontWeight: 700,
@@ -1895,7 +2065,7 @@ export default function HomePage() {
             </section>
 
             {/* شبكة اختيار المنتجات السريعة */}
-            <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))', gap: 14 }}>
+            <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 16 }}>
               {filteredProducts.map((item) => {
                 const isSelected = item.id === currentProduct.id;
                 const thumb = item.images?.[0] || FALLBACK_PRODUCT_IMAGE;
@@ -1906,39 +2076,64 @@ export default function HomePage() {
                     onClick={() => selectProd(item)}
                     style={{
                       textAlign: 'start',
-                      padding: 12,
-                      borderRadius: 18,
+                      padding: 14,
+                      borderRadius: 20,
                       cursor: 'pointer',
                       background: '#ffffff',
                       border: isSelected ? `2px solid ${config.accentColor}` : '1px solid #e2e8f0',
-                      boxShadow: isSelected ? '0 10px 24px rgba(14,165,233,0.14)' : '0 4px 14px rgba(15,23,42,0.04)',
+                      boxShadow: isSelected ? '0 12px 26px rgba(2,132,199,0.15)' : '0 6px 18px rgba(15,23,42,0.05)',
                       display: 'grid',
-                      gap: 8,
+                      gap: 10,
                     }}
                   >
-                    <img
-                      src={thumb}
-                      alt={item.nameAr}
-                      style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 12, display: 'block' }}
-                      onError={(e) => {
-                        const img = e.currentTarget;
-                        if (img.dataset.fallbackDone !== '1') {
-                          img.dataset.fallbackDone = '1';
-                          img.src = FALLBACK_PRODUCT_IMAGE;
-                        }
-                      }}
-                    />
-                    <div style={{ fontSize: 11.5, color: config.accentColor, fontWeight: 700 }}>{item.catAr}</div>
-                    <div style={{ fontSize: 14.5, fontWeight: 800, color: '#0f172a' }}>{item.nameAr}</div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span style={{ fontSize: 15, fontWeight: 800, color: config.primaryColor }}>
-                        {item.priceDzd.toLocaleString('en-US')} د.ج
-                      </span>
-                      {item.oldPriceDzd && item.oldPriceDzd > item.priceDzd && (
-                        <span style={{ fontSize: 12, color: '#94a3b8', textDecoration: 'line-through' }}>
-                          {item.oldPriceDzd.toLocaleString('en-US')} د.ج
+                    <div style={{ position: 'relative', borderRadius: 14, overflow: 'hidden', background: '#f8fafc' }}>
+                      {item.badgeText && (
+                        <span
+                          style={{
+                            position: 'absolute',
+                            top: 8,
+                            right: 8,
+                            zIndex: 2,
+                            background: config.primaryColor,
+                            color: '#ffffff',
+                            padding: '4px 10px',
+                            borderRadius: 999,
+                            fontSize: 11,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {item.badgeText}
                         </span>
                       )}
+                      <img
+                        src={thumb}
+                        alt={item.nameAr}
+                        style={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', display: 'block' }}
+                        onError={(e) => {
+                          const img = e.currentTarget;
+                          if (img.dataset.fallbackDone !== '1') {
+                            img.dataset.fallbackDone = '1';
+                            img.src = FALLBACK_PRODUCT_IMAGE;
+                          }
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: 11.5, color: config.accentColor, fontWeight: 800 }}>{item.catAr}</div>
+                    <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{item.nameAr}</div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ fontSize: 15.5, fontWeight: 800, color: config.primaryColor }}>
+                          {item.priceDzd.toLocaleString('en-US')} د.ج
+                        </span>
+                        {item.oldPriceDzd && item.oldPriceDzd > item.priceDzd && (
+                          <span style={{ fontSize: 12, color: '#94a3b8', textDecoration: 'line-through' }}>
+                            {item.oldPriceDzd.toLocaleString('en-US')} د.ج
+                          </span>
+                        )}
+                      </div>
+                      <span style={{ fontSize: 12, fontWeight: 800, color: config.accentColor }}>
+                        {isSelected ? 'محدد ✓' : 'اختيار'}
+                      </span>
                     </div>
                   </button>
                 );
@@ -1950,20 +2145,35 @@ export default function HomePage() {
               style={{
                 background: '#ffffff',
                 border: '1px solid #e2e8f0',
-                borderRadius: 24,
-                padding: 'clamp(16px, 3vw, 28px)',
-                boxShadow: '0 12px 32px rgba(15,23,42,0.06)',
+                borderRadius: 26,
+                padding: 'clamp(18px, 3vw, 30px)',
+                boxShadow: '0 14px 36px rgba(15,23,42,0.07)',
               }}
             >
-              <div style={{ marginBottom: 20, borderBottom: '1px solid #f1f5f9', paddingBottom: 14 }}>
-                <div style={{ fontSize: 12.5, color: config.accentColor, fontWeight: 700, marginBottom: 4 }}>
-                  {currentProduct.catAr}
+              <div
+                style={{
+                  marginBottom: 22,
+                  borderBottom: '1px solid #f1f5f9',
+                  paddingBottom: 16,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'flex-start',
+                  gap: 16,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ maxWidth: 680 }}>
+                  <div style={{ fontSize: 12.5, color: config.accentColor, fontWeight: 800, marginBottom: 4 }}>
+                    {currentProduct.catAr}
+                  </div>
+                  <h2 style={{ fontSize: 'clamp(21px, 2.7vw, 29px)', fontWeight: 800, marginBottom: 8 }}>
+                    {currentProduct.nameAr}
+                  </h2>
+                  <p style={{ color: '#475569', fontSize: 14.5, lineHeight: 1.7 }}>{currentProduct.descAr}</p>
                 </div>
-                <h2 style={{ fontSize: 'clamp(20px, 2.6vw, 28px)', fontWeight: 800, marginBottom: 8 }}>
-                  {currentProduct.nameAr}
-                </h2>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-                  <span style={{ fontSize: 22, fontWeight: 800, color: config.primaryColor }}>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 24, fontWeight: 800, color: config.primaryColor }}>
                     {currentProduct.priceDzd.toLocaleString('en-US')} د.ج
                   </span>
                   {currentProduct.oldPriceDzd && currentProduct.oldPriceDzd > currentProduct.priceDzd && (
@@ -1971,8 +2181,22 @@ export default function HomePage() {
                       {currentProduct.oldPriceDzd.toLocaleString('en-US')} د.ج
                     </span>
                   )}
+                  {discountPercent > 0 && (
+                    <span
+                      style={{
+                        background: '#fef2f2',
+                        color: '#dc2626',
+                        border: '1px solid #fecaca',
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        fontSize: 12,
+                        fontWeight: 800,
+                      }}
+                    >
+                      خصم {discountPercent}%
+                    </span>
+                  )}
                 </div>
-                <p style={{ color: '#475569', fontSize: 14.5, lineHeight: 1.7 }}>{currentProduct.descAr}</p>
               </div>
 
               <div
