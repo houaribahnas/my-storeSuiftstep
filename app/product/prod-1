@@ -1,0 +1,415 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AbandonedOrderRecord,
+  BlockedVisitorRule,
+  FALLBACK_PRODUCT_IMAGE,
+  INITIAL_CONFIG,
+  INITIAL_PRODUCTS,
+  normalizePhone,
+  OrderRecord,
+  ShippingRateRow,
+  STORAGE_KEY,
+  StoreAdminConfig,
+  StoreProduct,
+  WILAYAS_58,
+} from '../../page';
+
+export default function ProductStandalonePage({ params }: { params: Promise<{ id: string }> }) {
+  const [productId, setProductId] = useState<string>('');
+  const [products, setProducts] = useState<StoreProduct[]>(INITIAL_PRODUCTS);
+  const [shippingRates, setShippingRates] = useState<ShippingRateRow[]>(
+    WILAYAS_58.map((w) => ({ code: w.code, home: w.home, desk: w.desk }))
+  );
+  const [config, setConfig] = useState<StoreAdminConfig>(INITIAL_CONFIG);
+  const [blockedList, setBlockedList] = useState<BlockedVisitorRule[]>([]);
+  const [visitorSource, setVisitorSource] = useState<string>('مباشر');
+
+  const [activeImgIdx, setActiveImgIdx] = useState<number>(0);
+  const [selectedSize, setSelectedSize] = useState<string>('');
+  const [selectedColor, setSelectedColor] = useState<string>('');
+
+  const [draftSessionId] = useState(() => 'ABD-' + Math.floor(100000 + Math.random() * 900000));
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [wilayaCode, setWilayaCode] = useState('16');
+  const [commune, setCommune] = useState(WILAYAS_58[15].communes[0] || '');
+  const [deliveryType, setDeliveryType] = useState<'home' | 'desk'>('home');
+  const [quantity, setQuantity] = useState(1);
+  const [note, setNote] = useState('');
+  const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [copiedUrl, setCopiedUrl] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    params.then((resolved) => {
+      if (mounted) setProductId(decodeURIComponent(resolved.id || ''));
+    });
+
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      const src = (searchParams.get('utm_source') || searchParams.get('src') || 'مباشر').trim() || 'مباشر';
+      setVisitorSource(src);
+
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.products) && parsed.products.length > 0) setProducts(parsed.products);
+        if (Array.isArray(parsed.shippingRates) && parsed.shippingRates.length === 58) setShippingRates(parsed.shippingRates);
+        if (parsed.config) setConfig((prev) => ({ ...prev, ...parsed.config }));
+        if (Array.isArray(parsed.blockedList)) setBlockedList(parsed.blockedList);
+      }
+    } catch {}
+
+    return () => {
+      mounted = false;
+    };
+  }, [params]);
+
+  const product = useMemo(() => {
+    return products.find((p) => p.id === productId) || products[0] || INITIAL_PRODUCTS[0];
+  }, [products, productId]);
+
+  useEffect(() => {
+    setActiveImgIdx(0);
+    setSelectedSize(product.sizes?.[0] || '');
+    setSelectedColor(product.colors?.[0] || '');
+  }, [product]);
+
+  const selectedWilaya = useMemo(
+    () => WILAYAS_58.find((w) => w.code === wilayaCode) || WILAYAS_58[15],
+    [wilayaCode]
+  );
+
+  const rateObj = useMemo(
+    () =>
+      shippingRates.find((r) => r.code === selectedWilaya.code) || {
+        code: selectedWilaya.code,
+        home: selectedWilaya.home,
+        desk: selectedWilaya.desk,
+      },
+    [shippingRates, selectedWilaya]
+  );
+
+  const shippingPrice = deliveryType === 'desk' ? Number(rateObj.desk || 0) : Number(rateObj.home || 0);
+  const safeQty = Math.max(1, Number(quantity) || 1);
+  const subtotal = Number(product.priceDzd || 0) * safeQty;
+  const total = subtotal + shippingPrice;
+
+  useEffect(() => {
+    if (confirmedOrder) return;
+    if (!customerName.trim() && !customerPhone.trim() && !note.trim()) return;
+
+    const timer = setTimeout(() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        const prevAbandoned: AbandonedOrderRecord[] = Array.isArray(parsed.abandonedOrders) ? parsed.abandonedOrders : [];
+        const record: AbandonedOrderRecord = {
+          id: draftSessionId,
+          updatedAt: new Date().toLocaleString('ar-DZ'),
+          source: visitorSource,
+          productId: product.id,
+          productTitle: product.nameAr,
+          selectedSize: selectedSize || '-',
+          selectedColor: selectedColor || '-',
+          quantity: safeQty,
+          customerName: customerName.trim() || 'زائر بدون اسم',
+          customerPhone: customerPhone.trim() || 'غير مدخل بعد',
+          wilayaCode: selectedWilaya.code,
+          wilayaName: selectedWilaya.ar,
+          commune,
+          deliveryType,
+          estimatedTotalDzd: total,
+        };
+        const nextAbandoned = [record, ...prevAbandoned.filter((item) => item.id !== draftSessionId)].slice(0, 60);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...parsed, abandonedOrders: nextAbandoned }));
+      } catch {}
+    }, 600);
+
+    return () => clearTimeout(timer);
+  }, [customerName, customerPhone, note, selectedSize, selectedColor, safeQty, selectedWilaya, commune, deliveryType, total, confirmedOrder, draftSessionId, product, visitorSource]);
+
+  const handleWilayaChange = (code: string) => {
+    setWilayaCode(code);
+    const found = WILAYAS_58.find((w) => w.code === code) || WILAYAS_58[15];
+    setCommune(found.communes[0] || '');
+  };
+
+  const createRecord = (): OrderRecord => ({
+    receiptId: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
+    createdAt: new Date().toLocaleString('ar-DZ'),
+    source: visitorSource,
+    productId: product.id,
+    productTitle: product.nameAr,
+    selectedSize: selectedSize || '-',
+    selectedColor: selectedColor || '-',
+    quantity: safeQty,
+    customerName: customerName.trim(),
+    customerPhone: customerPhone.trim(),
+    wilayaCode: selectedWilaya.code,
+    wilayaName: selectedWilaya.ar,
+    commune,
+    deliveryType,
+    note: note.trim(),
+    subtotalDzd: subtotal,
+    shippingDzd: shippingPrice,
+    totalDzd: total,
+  });
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (!customerName.trim() || !customerPhone.trim()) return;
+
+    const clean = normalizePhone(customerPhone);
+    if (clean && blockedList.some((r) => normalizePhone(r.phone) === clean)) {
+      setErrorMsg('عذراً، هذا الرقم محظور من إتمام الطلبات في هذا المتجر.');
+      return;
+    }
+
+    const rec = createRecord();
+    setConfirmedOrder(rec);
+
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const parsed = raw ? JSON.parse(raw) : {};
+      const prevOrders: OrderRecord[] = Array.isArray(parsed.orders) ? parsed.orders : [];
+      const prevAbandoned: AbandonedOrderRecord[] = Array.isArray(parsed.abandonedOrders) ? parsed.abandonedOrders : [];
+      const nextAbandoned = prevAbandoned.filter(
+        (item) => item.id !== draftSessionId && normalizePhone(item.customerPhone) !== clean
+      );
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          ...parsed,
+          orders: [rec, ...prevOrders],
+          abandonedOrders: nextAbandoned,
+        })
+      );
+    } catch {}
+  };
+
+  const handleCopyLink = () => {
+    if (typeof window !== 'undefined' && navigator.clipboard) {
+      navigator.clipboard.writeText(window.location.href).catch(() => {});
+      setCopiedUrl(true);
+      setTimeout(() => setCopiedUrl(false), 1800);
+    }
+  };
+
+  const gallery = product.images && product.images.length > 0 ? product.images : [FALLBACK_PRODUCT_IMAGE];
+  const currentImg = gallery[activeImgIdx] || FALLBACK_PRODUCT_IMAGE;
+  const fieldStyle: React.CSSProperties = {
+    width: '100%',
+    padding: '10px 12px',
+    borderRadius: 12,
+    border: '1px solid #cbd5e1',
+    background: '#ffffff',
+    fontSize: 14,
+  };
+
+  return (
+    <div dir="rtl" style={{ minHeight: '100vh', background: '#f1f5f9', color: '#0f172a', padding: '20px' }}>
+      <div style={{ maxWidth: 1120, margin: '0 auto', display: 'grid', gap: 18 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <a
+            href="/"
+            style={{
+              padding: '8px 14px',
+              borderRadius: 11,
+              background: '#ffffff',
+              border: '1px solid #cbd5e1',
+              color: '#0f172a',
+              textDecoration: 'none',
+              fontWeight: 700,
+              fontSize: 13,
+            }}
+          >
+            ← العودة للمتجر الرئيسي
+          </a>
+
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 11,
+              border: 'none',
+              background: config.accentColor,
+              color: '#ffffff',
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: 'pointer',
+            }}
+          >
+            {copiedUrl ? 'تم نسخ رابط المنتج ✓' : 'نسخ رابط المنتج للإعلان'}
+          </button>
+        </div>
+
+        <div
+          style={{
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 24,
+            padding: 24,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+            gap: 24,
+            alignItems: 'start',
+          }}
+        >
+          <div style={{ display: 'grid', gap: 14 }}>
+            <img
+              src={currentImg}
+              alt={product.nameAr}
+              style={{ width: '100%', aspectRatio: '1 / 1', objectFit: 'cover', borderRadius: 18, background: '#f8fafc' }}
+            />
+            {gallery.length > 1 && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                {gallery.map((src, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setActiveImgIdx(i)}
+                    style={{
+                      width: 64,
+                      height: 64,
+                      padding: 0,
+                      borderRadius: 12,
+                      overflow: 'hidden',
+                      border: i === activeImgIdx ? `2.5px solid ${config.accentColor}` : '1px solid #cbd5e1',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <img src={src} alt={`صورة ${i + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <div style={{ fontSize: 12, color: config.accentColor, fontWeight: 800 }}>{product.catAr}</div>
+              <h1 style={{ fontSize: 24, fontWeight: 800, marginTop: 4 }}>{product.nameAr}</h1>
+              <div style={{ fontSize: 21, fontWeight: 800, color: config.primaryColor, marginTop: 6 }}>
+                {product.priceDzd.toLocaleString('en-US')} د.ج
+              </div>
+              <p style={{ color: '#475569', fontSize: 14, lineHeight: 1.7, marginTop: 8 }}>{product.descAr}</p>
+            </div>
+
+            {product.sizes.length > 0 && (
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>المقاس: {selectedSize}</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {product.sizes.map((sz) => (
+                    <button
+                      key={sz}
+                      type="button"
+                      onClick={() => setSelectedSize(sz)}
+                      style={{
+                        padding: '7px 13px',
+                        borderRadius: 10,
+                        border: selectedSize === sz ? `1.5px solid ${config.accentColor}` : '1px solid #cbd5e1',
+                        background: selectedSize === sz ? config.accentColor : '#fff',
+                        color: selectedSize === sz ? '#fff' : '#0f172a',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {sz}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {product.colors.length > 0 && (
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>اللون: {selectedColor}</div>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {product.colors.map((col) => (
+                    <button
+                      key={col}
+                      type="button"
+                      onClick={() => setSelectedColor(col)}
+                      style={{
+                        padding: '7px 13px',
+                        borderRadius: 10,
+                        border: selectedColor === col ? `1.5px solid ${config.accentColor}` : '1px solid #cbd5e1',
+                        background: selectedColor === col ? config.accentColor : '#fff',
+                        color: selectedColor === col ? '#fff' : '#0f172a',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {col}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <form onSubmit={handleSubmit} style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 20, padding: 20, display: 'grid', gap: 12 }}>
+            <div style={{ fontWeight: 800, fontSize: 16 }}>نموذج الطلب السريع (58 ولاية)</div>
+            {errorMsg && <div style={{ color: '#dc2626', fontSize: 13, fontWeight: 700 }}>{errorMsg}</div>}
+            <input type="text" required placeholder="الاسم الكامل *" value={customerName} onChange={(e) => setCustomerName(e.target.value)} style={fieldStyle} />
+            <input type="tel" required placeholder="رقم الهاتف *" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} style={fieldStyle} />
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <select value={wilayaCode} onChange={(e) => handleWilayaChange(e.target.value)} style={fieldStyle}>
+                {WILAYAS_58.map((w) => (
+                  <option key={w.code} value={w.code}>{w.code} - {w.ar}</option>
+                ))}
+              </select>
+              <select value={commune} onChange={(e) => setCommune(e.target.value)} style={fieldStyle}>
+                {selectedWilaya.communes.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <select value={deliveryType} onChange={(e) => setDeliveryType(e.target.value as 'home' | 'desk')} style={fieldStyle}>
+                <option value="home">للمنزل (Home)</option>
+                <option value="desk">للمكتب (Stop Desk)</option>
+              </select>
+              <input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))} style={fieldStyle} />
+            </div>
+            <input type="text" placeholder="ملاحظة (اختياري)" value={note} onChange={(e) => setNote(e.target.value)} style={fieldStyle} />
+
+            <div style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 14, padding: 14, display: 'grid', gap: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
+                <span>سعر المنتجات:</span>
+                <strong>{subtotal.toLocaleString('en-US')} د.ج</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
+                <span>سعر الشحن:</span>
+                <strong>{shippingPrice.toLocaleString('en-US')} د.ج</strong>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 17, fontWeight: 800, paddingTop: 8, borderTop: '1px dashed #cbd5e1' }}>
+                <span>الإجمالي عند الاستلام:</span>
+                <span>{total.toLocaleString('en-US')} د.ج</span>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              style={{ padding: '12px 16px', borderRadius: 12, border: 'none', background: config.accentColor, color: '#fff', fontWeight: 800, fontSize: 15, cursor: 'pointer' }}
+            >
+              تأكيد الطلب الآن
+            </button>
+
+            {confirmedOrder && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #86efac', borderRadius: 14, padding: 14, fontSize: 13.5, display: 'grid', gap: 4 }}>
+                <strong style={{ color: '#15803d' }}>تم تسجيل طلبك بنجاح • رقم الوصل: {confirmedOrder.receiptId}</strong>
+                <div>الزبون: {confirmedOrder.customerName} ({confirmedOrder.customerPhone})</div>
+                <div>الإجمالي عند الاستلام: <strong>{confirmedOrder.totalDzd.toLocaleString('en-US')} د.ج</strong></div>
+              </div>
+            )}
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

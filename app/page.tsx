@@ -11,7 +11,7 @@ export interface WilayaItem {
   communes: string[];
 }
 
-const WILAYAS_58: WilayaItem[] = [
+export const WILAYAS_58: WilayaItem[] = [
   { code: "01", ar: "أدرار", en: "Adrar", home: 1200, desk: 800, communes: ["أدرار", "رقان", "تيميمون", "أولف", "زاوية كنتة", "أوقروت", "برج باجي مختار"] },
   { code: "02", ar: "الشلف", en: "Chlef", home: 750, desk: 450, communes: ["الشلف", "تنس", "أبو الحسن", "وادي الفضة", "بوقادير", "الزبوجة", "الكريمية", "تاوقريت"] },
   { code: "03", ar: "الأغواط", en: "Laghouat", home: 900, desk: 550, communes: ["الأغواط", "آفلو", "قصر الحيران", "بريدة", "سيدي مخلوف", "الحويطة"] },
@@ -223,7 +223,7 @@ const WATCH_ART =
     '</svg>'
   );
 
-const FALLBACK_PRODUCT_IMAGE = SNEAKER_ART;
+export const FALLBACK_PRODUCT_IMAGE = SNEAKER_ART;
 
 function readImageAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve) => {
@@ -234,11 +234,11 @@ function readImageAsDataUrl(file: File): Promise<string> {
   });
 }
 
-function normalizePhone(raw: string): string {
+export function normalizePhone(raw: string): string {
   return String(raw || '').replace(/\D/g, '');
 }
 
-const INITIAL_PRODUCTS: StoreProduct[] = [
+export const INITIAL_PRODUCTS: StoreProduct[] = [
   {
     id: 'prod-1',
     nameAr: 'حذاء رياضي مريح للمشي اليومي',
@@ -271,7 +271,7 @@ const INITIAL_PRODUCTS: StoreProduct[] = [
   },
 ];
 
-const INITIAL_CONFIG: StoreAdminConfig = {
+export const INITIAL_CONFIG: StoreAdminConfig = {
   storeNameAr: 'متجر النخبة',
   storeNameEn: 'Elite Store',
   heroTitle: 'تجربة تسوق عصرية وسريعة إلى 58 ولاية',
@@ -289,7 +289,7 @@ const INITIAL_CONFIG: StoreAdminConfig = {
   ttAdsToken: '',
 };
 
-const INITIAL_VISITOR_STATS: VisitorStats = {
+export const INITIAL_VISITOR_STATS: VisitorStats = {
   totalVisits: 1,
   productViews: 1,
   blockedAttempts: 0,
@@ -297,639 +297,7 @@ const INITIAL_VISITOR_STATS: VisitorStats = {
   sources: { مباشر: 1 },
 };
 
-const STORAGE_KEY = 'MY_STORE_V6_SHOWCASE';
-
-function ProductShowcase({
-  product,
-  selectedSize,
-  selectedColor,
-  onSelectSize,
-  onSelectColor,
-  accentColor,
-}: {
-  product: StoreProduct;
-  selectedSize: string;
-  selectedColor: string;
-  onSelectSize: (sz: string) => void;
-  onSelectColor: (col: string) => void;
-  accentColor: string;
-}) {
-  const gallery = product.images && product.images.length > 0 ? product.images : [FALLBACK_PRODUCT_IMAGE];
-  const [activeIndex, setActiveIndex] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
-
-  useEffect(() => {
-    setActiveIndex(0);
-    setZoomed(false);
-  }, [product.id]);
-
-  const currentImg = gallery[activeIndex] || FALLBACK_PRODUCT_IMAGE;
-
-  return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div
-        onClick={() => setZoomed((z) => !z)}
-        title="انقر لتكبير أو تصغير الصورة"
-        style={{
-          position: 'relative',
-          aspectRatio: '1 / 1',
-          borderRadius: 22,
-          overflow: 'hidden',
-          background: 'linear-gradient(145deg, #f8fafc 0%, #e2e8f0 100%)',
-          border: '1px solid #e2e8f0',
-          cursor: 'zoom-in',
-        }}
-      >
-        {product.badgeText && (
-          <span
-            style={{
-              position: 'absolute',
-              top: 14,
-              right: 14,
-              zIndex: 2,
-              background: accentColor,
-              color: '#ffffff',
-              padding: '6px 14px',
-              borderRadius: 999,
-              fontSize: 12.5,
-              fontWeight: 800,
-              boxShadow: '0 8px 20px rgba(15,23,42,0.18)',
-            }}
-          >
-            {product.badgeText}
-          </span>
-        )}
-        <span
-          style={{
-            position: 'absolute',
-            bottom: 14,
-            left: 14,
-            zIndex: 2,
-            background: 'rgba(15,23,42,0.72)',
-            color: '#ffffff',
-            padding: '5px 11px',
-            borderRadius: 999,
-            fontSize: 11.5,
-            fontWeight: 700,
-          }}
-        >
-          {zoomed ? 'تصغير الصورة' : 'تكبير الصورة'}
-        </span>
-        <img
-          src={currentImg}
-          alt={product.nameAr}
-          style={{
-            width: '100%',
-            height: '100%',
-            objectFit: 'cover',
-            display: 'block',
-            transform: zoomed ? 'scale(1.24)' : 'scale(1)',
-            transition: 'transform 0.25s ease',
-          }}
-          onError={(e) => {
-            const img = e.currentTarget;
-            if (img.dataset.fallbackDone !== '1') {
-              img.dataset.fallbackDone = '1';
-              img.src = FALLBACK_PRODUCT_IMAGE;
-            }
-          }}
-        />
-      </div>
-
-      {gallery.length > 1 && (
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {gallery.map((src, idx) => {
-            const active = idx === activeIndex;
-            return (
-              <button
-                key={`${product.id}-g-${idx}`}
-                type="button"
-                onClick={() => setActiveIndex(idx)}
-                style={{
-                  width: 72,
-                  height: 72,
-                  padding: 0,
-                  borderRadius: 14,
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  border: active ? `2.5px solid ${accentColor}` : '1px solid #cbd5e1',
-                  background: '#fff',
-                  boxShadow: active ? `0 6px 16px ${accentColor}26` : 'none',
-                }}
-              >
-                <img
-                  src={src}
-                  alt={`صورة ${idx + 1}`}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                  onError={(e) => {
-                    const img = e.currentTarget;
-                    if (img.dataset.fallbackDone !== '1') {
-                      img.dataset.fallbackDone = '1';
-                      img.src = FALLBACK_PRODUCT_IMAGE;
-                    }
-                  }}
-                />
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {product.sizes.length > 0 && (
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 14 }}>
-          <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 10 }}>
-            اختر المقاس: <span style={{ color: accentColor }}>{selectedSize || '-'}</span>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {product.sizes.map((sz) => {
-              const active = selectedSize === sz;
-              return (
-                <button
-                  key={sz}
-                  type="button"
-                  onClick={() => onSelectSize(sz)}
-                  style={{
-                    padding: '8px 15px',
-                    borderRadius: 12,
-                    cursor: 'pointer',
-                    fontWeight: 700,
-                    fontSize: 13,
-                    border: active ? `1.5px solid ${accentColor}` : '1px solid #cbd5e1',
-                    background: active ? accentColor : '#ffffff',
-                    color: active ? '#ffffff' : '#0f172a',
-                  }}
-                >
-                  {sz}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {product.colors.length > 0 && (
-        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 16, padding: 14 }}>
-          <div style={{ fontWeight: 800, fontSize: 13.5, marginBottom: 10 }}>
-            اختر اللون: <span style={{ color: accentColor }}>{selectedColor || '-'}</span>
-          </div>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {product.colors.map((col) => {
-              const active = selectedColor === col;
-              return (
-                <button
-                  key={col}
-                  type="button"
-                  onClick={() => onSelectColor(col)}
-                  style={{
-                    padding: '8px 15px',
-                    borderRadius: 12,
-                    cursor: 'pointer',
-                    fontWeight: 700,
-                    fontSize: 13,
-                    border: active ? `1.5px solid ${accentColor}` : '1px solid #cbd5e1',
-                    background: active ? accentColor : '#ffffff',
-                    color: active ? '#ffffff' : '#0f172a',
-                  }}
-                >
-                  {col}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CheckoutPanel({
-  product,
-  selectedSize,
-  selectedColor,
-  shippingRates,
-  config,
-  blockedList,
-  visitorSource,
-  onOrderCreated,
-  onAbandonedCapture,
-  onBlockedAttempt,
-}: {
-  product: StoreProduct;
-  selectedSize: string;
-  selectedColor: string;
-  shippingRates: ShippingRateRow[];
-  config: StoreAdminConfig;
-  blockedList: BlockedVisitorRule[];
-  visitorSource: string;
-  onOrderCreated: (ord: OrderRecord) => void;
-  onAbandonedCapture: (abandoned: AbandonedOrderRecord) => void;
-  onBlockedAttempt: (phone: string) => void;
-}) {
-  const [draftSessionId] = useState(() => 'ABD-' + Math.floor(100000 + Math.random() * 900000));
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
-  const [wilayaCode, setWilayaCode] = useState('16');
-  const [commune, setCommune] = useState(WILAYAS_58[15].communes[0] || '');
-  const [deliveryType, setDeliveryType] = useState<'home' | 'desk'>('home');
-  const [quantity, setQuantity] = useState(1);
-  const [note, setNote] = useState('');
-  const [confirmedOrder, setConfirmedOrder] = useState<OrderRecord | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
-
-  const selectedWilaya = useMemo(
-    () => WILAYAS_58.find((w) => w.code === wilayaCode) || WILAYAS_58[15],
-    [wilayaCode]
-  );
-
-  const rateObj = useMemo(
-    () =>
-      shippingRates.find((r) => r.code === selectedWilaya.code) || {
-        code: selectedWilaya.code,
-        home: selectedWilaya.home,
-        desk: selectedWilaya.desk,
-      },
-    [shippingRates, selectedWilaya]
-  );
-
-  const shippingPrice = deliveryType === 'desk' ? Number(rateObj.desk || 0) : Number(rateObj.home || 0);
-  const diffPrice = Math.abs(Number(rateObj.home || 0) - Number(rateObj.desk || 0));
-  const safeQty = Math.max(1, Number(quantity) || 1);
-  const subtotal = Number(product.priceDzd || 0) * safeQty;
-  const total = subtotal + shippingPrice;
-
-  useEffect(() => {
-    if (confirmedOrder) return;
-    const hasStartedTyping = customerName.trim().length > 0 || customerPhone.trim().length > 0 || note.trim().length > 0;
-    if (!hasStartedTyping) return;
-
-    const timer = setTimeout(() => {
-      onAbandonedCapture({
-        id: draftSessionId,
-        updatedAt: new Date().toLocaleString('ar-DZ'),
-        source: visitorSource,
-        productId: product.id,
-        productTitle: product.nameAr,
-        selectedSize: selectedSize || '-',
-        selectedColor: selectedColor || '-',
-        quantity: safeQty,
-        customerName: customerName.trim() || 'زائر بدون اسم',
-        customerPhone: customerPhone.trim() || 'غير مدخل بعد',
-        wilayaCode: selectedWilaya.code,
-        wilayaName: selectedWilaya.ar,
-        commune,
-        deliveryType,
-        estimatedTotalDzd: total,
-      });
-    }, 600);
-
-    return () => clearTimeout(timer);
-  }, [
-    customerName,
-    customerPhone,
-    note,
-    selectedSize,
-    selectedColor,
-    safeQty,
-    selectedWilaya,
-    commune,
-    deliveryType,
-    total,
-    confirmedOrder,
-    draftSessionId,
-    product.id,
-    product.nameAr,
-    visitorSource,
-    onAbandonedCapture,
-  ]);
-
-  const handleWilayaChange = (code: string) => {
-    setWilayaCode(code);
-    const found = WILAYAS_58.find((w) => w.code === code) || WILAYAS_58[15];
-    setCommune(found.communes[0] || '');
-  };
-
-  const isPhoneBlocked = (phoneInput: string) => {
-    const clean = normalizePhone(phoneInput);
-    if (!clean) return false;
-    return blockedList.some((rule) => normalizePhone(rule.phone) === clean);
-  };
-
-  const createRecord = (): OrderRecord => ({
-    receiptId: 'ORD-' + Math.floor(100000 + Math.random() * 900000),
-    createdAt: new Date().toLocaleString('ar-DZ'),
-    source: visitorSource,
-    productId: product.id,
-    productTitle: product.nameAr,
-    selectedSize: selectedSize || '-',
-    selectedColor: selectedColor || '-',
-    quantity: safeQty,
-    customerName: customerName.trim(),
-    customerPhone: customerPhone.trim(),
-    wilayaCode: selectedWilaya.code,
-    wilayaName: selectedWilaya.ar,
-    commune,
-    deliveryType,
-    note: note.trim(),
-    subtotalDzd: subtotal,
-    shippingDzd: shippingPrice,
-    totalDzd: total,
-  });
-
-  const handleOrderSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg('');
-    if (!customerName.trim() || !customerPhone.trim()) return;
-
-    if (isPhoneBlocked(customerPhone)) {
-      setErrorMsg('عذراً، هذا الرقم محظور من إتمام الطلبات في هذا المتجر.');
-      onBlockedAttempt(customerPhone.trim());
-      return;
-    }
-
-    const rec = createRecord();
-    setConfirmedOrder(rec);
-    onOrderCreated(rec);
-  };
-
-  const handleWhatsappSend = () => {
-    setErrorMsg('');
-    if (isPhoneBlocked(customerPhone)) {
-      setErrorMsg('عذراً، هذا الرقم محظور من إرسال الطلبات.');
-      onBlockedAttempt(customerPhone.trim());
-      return;
-    }
-
-    const rec = createRecord();
-    const deliveryText = rec.deliveryType === 'desk' ? 'المكتب (Stop Desk)' : 'المنزل';
-    const text = [
-      `طلب جديد من ${config.storeNameAr}`,
-      `المنتج: ${rec.productTitle}`,
-      `المقاس / اللون: ${rec.selectedSize} | ${rec.selectedColor}`,
-      `الكمية: ${rec.quantity}`,
-      rec.customerName ? `الاسم: ${rec.customerName}` : '',
-      rec.customerPhone ? `الهاتف: ${rec.customerPhone}` : '',
-      `الوجهة: ${rec.wilayaCode} - ${rec.wilayaName} / ${rec.commune} (${deliveryText})`,
-      rec.note ? `ملاحظة: ${rec.note}` : '',
-      `الإجمالي عند الاستلام: ${rec.totalDzd.toLocaleString('en-US')} د.ج`,
-    ]
-      .filter(Boolean)
-      .join('\n');
-
-    const cleanPhone = (config.whatsapp || '213550000000').replace(/\D/g, '') || '213550000000';
-    window.open(
-      `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
-  };
-
-  const fieldStyle: React.CSSProperties = {
-    width: '100%',
-    padding: '11px 13px',
-    borderRadius: 12,
-    border: '1px solid #cbd5e1',
-    background: '#ffffff',
-    fontSize: 14,
-  };
-
-  return (
-    <div
-      id="checkout-form-anchor"
-      style={{
-        background: '#f8fafc',
-        border: '1px solid #e2e8f0',
-        borderRadius: 22,
-        padding: 20,
-        display: 'grid',
-        gap: 16,
-      }}
-    >
-      <div
-        style={{
-          background: '#ecfdf5',
-          border: '1px solid #bbf7d0',
-          color: '#166534',
-          padding: '11px 14px',
-          borderRadius: 12,
-          fontSize: 13,
-          fontWeight: 800,
-        }}
-      >
-        الدفع نقداً عند الاستلام بعد المعاينة — بدون دفع مسبق
-      </div>
-
-      {errorMsg && (
-        <div
-          style={{
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            color: '#b91c1c',
-            padding: '11px 14px',
-            borderRadius: 12,
-            fontSize: 13,
-            fontWeight: 800,
-          }}
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      <form onSubmit={handleOrderSubmit} style={{ display: 'grid', gap: 12 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>الاسم الكامل *</label>
-            <input
-              type="text"
-              required
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="مثال: كريم بن علي"
-              style={fieldStyle}
-            />
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>رقم الهاتف *</label>
-            <input
-              type="tel"
-              required
-              value={customerPhone}
-              onChange={(e) => setCustomerPhone(e.target.value)}
-              placeholder="0550 00 00 00"
-              style={fieldStyle}
-            />
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>الولاية (58 ولاية) *</label>
-            <select value={wilayaCode} onChange={(e) => handleWilayaChange(e.target.value)} style={fieldStyle}>
-              {WILAYAS_58.map((w) => (
-                <option key={w.code} value={w.code}>
-                  {w.code} - {w.ar}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>البلدية *</label>
-            <select value={commune} onChange={(e) => setCommune(e.target.value)} style={fieldStyle}>
-              {selectedWilaya.communes.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12 }}>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>نوع التوصيل</label>
-            <select
-              value={deliveryType}
-              onChange={(e) => setDeliveryType(e.target.value as 'home' | 'desk')}
-              style={fieldStyle}
-            >
-              <option value="home">توصيل للمنزل (Home)</option>
-              <option value="desk">توصيل للمكتب (Stop Desk)</option>
-            </select>
-          </div>
-          <div>
-            <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>الكمية</label>
-            <input
-              type="number"
-              min={1}
-              value={quantity}
-              onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-              style={fieldStyle}
-            />
-          </div>
-        </div>
-
-        <div>
-          <label style={{ display: 'block', fontSize: 13, fontWeight: 700, marginBottom: 5 }}>ملاحظة للتوصيل (اختياري)</label>
-          <input
-            type="text"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="مثال: الاتصال قبل الوصول..."
-            style={fieldStyle}
-          />
-        </div>
-
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #e2e8f0',
-            borderRadius: 16,
-            padding: 16,
-            display: 'grid',
-            gap: 8,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-            <span>سعر المنتجات:</span>
-            <strong>{subtotal.toLocaleString('en-US')} د.ج</strong>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14 }}>
-            <span>سعر الشحن:</span>
-            <strong>{shippingPrice.toLocaleString('en-US')} د.ج</strong>
-          </div>
-          {diffPrice > 0 && (
-            <div style={{ fontSize: 12.5, color: config.accentColor, fontWeight: 700 }}>
-              فارق السعر بين المنزل والمكتب في هذه الولاية: {diffPrice.toLocaleString('en-US')} د.ج
-            </div>
-          )}
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              fontSize: 18,
-              fontWeight: 800,
-              paddingTop: 10,
-              borderTop: '1px dashed #cbd5e1',
-              color: config.primaryColor,
-            }}
-          >
-            <span>الإجمالي المستحق عند الاستلام:</span>
-            <span>{total.toLocaleString('en-US')} د.ج</span>
-          </div>
-        </div>
-
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button
-            type="submit"
-            style={{
-              flex: 1,
-              minWidth: 160,
-              padding: '13px 18px',
-              borderRadius: 14,
-              border: 'none',
-              background: config.accentColor,
-              color: '#ffffff',
-              fontWeight: 800,
-              fontSize: 15,
-              cursor: 'pointer',
-              boxShadow: '0 10px 22px rgba(2,132,199,0.24)',
-            }}
-          >
-            تأكيد الطلب الآن
-          </button>
-          <button
-            type="button"
-            onClick={handleWhatsappSend}
-            style={{
-              padding: '13px 16px',
-              borderRadius: 14,
-              border: 'none',
-              background: '#16a34a',
-              color: '#ffffff',
-              fontWeight: 700,
-              fontSize: 14,
-              cursor: 'pointer',
-            }}
-          >
-            إرسال عبر واتساب
-          </button>
-        </div>
-      </form>
-
-      {confirmedOrder && (
-        <div
-          style={{
-            border: '1px solid #86efac',
-            background: '#f0fdf4',
-            borderRadius: 16,
-            padding: 16,
-            display: 'grid',
-            gap: 6,
-          }}
-        >
-          <div style={{ fontWeight: 800, fontSize: 16, color: '#15803d' }}>
-            شكراً لثقتك بنا! تم تسجيل طلبك بنجاح
-          </div>
-          <div style={{ fontSize: 13.5 }}>
-            رقم الوصل: <strong>{confirmedOrder.receiptId}</strong> • {confirmedOrder.createdAt}
-          </div>
-          <div style={{ fontSize: 13.5 }}>
-            الزبون: <strong>{confirmedOrder.customerName}</strong> ({confirmedOrder.customerPhone})
-          </div>
-          <div style={{ fontSize: 13.5 }}>
-            المنتج: {confirmedOrder.productTitle} × {confirmedOrder.quantity} ({confirmedOrder.selectedSize} / {confirmedOrder.selectedColor})
-          </div>
-          <div style={{ fontSize: 13.5 }}>
-            الوجهة: {confirmedOrder.wilayaCode} - {confirmedOrder.wilayaName} / {confirmedOrder.commune} (
-            {confirmedOrder.deliveryType === 'desk' ? 'مكتب' : 'منزل'})
-          </div>
-          <div style={{ fontSize: 16, fontWeight: 800, marginTop: 4 }}>
-            الإجمالي عند الاستلام: {confirmedOrder.totalDzd.toLocaleString('en-US')} د.ج
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+export const STORAGE_KEY = 'MY_STORE_V7_CLEAN_URLS';
 
 function ProAdminSection({
   products,
@@ -1430,8 +798,17 @@ function ProAdminSection({
               <div>
                 <strong>{p.nameAr}</strong> <span style={{ color: '#64748b', fontSize: 12.5 }}>({p.catAr})</span>
                 <div style={{ fontSize: 13, fontWeight: 700 }}>{p.priceDzd.toLocaleString('en-US')} د.ج</div>
+                <div style={{ fontSize: 12, color: '#0284c7' }}>الرابط المباشر: /product/{p.id}</div>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
+                <a
+                  href={`/product/${p.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid #bae6fd', background: '#f0f9ff', color: '#0369a1', textDecoration: 'none', fontSize: 12.5, fontWeight: 700 }}
+                >
+                  فتح الرابط
+                </a>
                 <button
                   type="button"
                   onClick={() => {
@@ -1556,39 +933,29 @@ export default function HomePage() {
   const [abandonedOrders, setAbandonedOrders] = useState<AbandonedOrderRecord[]>([]);
   const [blockedList, setBlockedList] = useState<BlockedVisitorRule[]>([]);
   const [visitorStats, setVisitorStats] = useState<VisitorStats>(INITIAL_VISITOR_STATS);
-  const [visitorSource, setVisitorSource] = useState<string>('مباشر');
   const [shippingRates, setShippingRates] = useState<ShippingRateRow[]>(
     WILAYAS_58.map((w) => ({ code: w.code, home: w.home, desk: w.desk }))
   );
   const [config, setConfig] = useState<StoreAdminConfig>(INITIAL_CONFIG);
 
-  const [activeId, setActiveId] = useState<string>(INITIAL_PRODUCTS[0].id);
   const [selectedCategory, setSelectedCategory] = useState<string>('الكل');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [selectedSize, setSelectedSize] = useState<string>(INITIAL_PRODUCTS[0].sizes[0] || '');
-  const [selectedColor, setSelectedColor] = useState<string>(INITIAL_PRODUCTS[0].colors[0] || '');
   const [showAdmin, setShowAdmin] = useState<boolean>(false);
 
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const detectedSource = (params.get('utm_source') || params.get('src') || 'مباشر').trim() || 'مباشر';
-      setVisitorSource(detectedSource);
 
       const raw = localStorage.getItem(STORAGE_KEY);
       let loadedVisits = 0;
-      let loadedViews = 1;
+      let loadedViews = 0;
       let loadedBlockedAttempts = 0;
       let loadedSources: Record<string, number> = {};
 
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed.products) && parsed.products.length > 0) {
-          setProducts(parsed.products);
-          setActiveId(parsed.products[0].id);
-          setSelectedSize(parsed.products[0].sizes?.[0] || '');
-          setSelectedColor(parsed.products[0].colors?.[0] || '');
-        }
+        if (Array.isArray(parsed.products) && parsed.products.length > 0) setProducts(parsed.products);
         if (Array.isArray(parsed.orders)) setOrders(parsed.orders);
         if (Array.isArray(parsed.abandonedOrders)) setAbandonedOrders(parsed.abandonedOrders);
         if (Array.isArray(parsed.blockedList)) setBlockedList(parsed.blockedList);
@@ -1596,7 +963,7 @@ export default function HomePage() {
         if (parsed.config) setConfig((prev) => ({ ...prev, ...parsed.config }));
         if (parsed.visitorStats) {
           loadedVisits = Number(parsed.visitorStats.totalVisits || 0);
-          loadedViews = Number(parsed.visitorStats.productViews || 1);
+          loadedViews = Number(parsed.visitorStats.productViews || 0);
           loadedBlockedAttempts = Number(parsed.visitorStats.blockedAttempts || 0);
           if (parsed.visitorStats.sources && typeof parsed.visitorStats.sources === 'object') {
             loadedSources = { ...parsed.visitorStats.sources };
@@ -1648,32 +1015,9 @@ export default function HomePage() {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  const currentProduct =
-    filteredProducts.find((p) => p.id === activeId) ||
-    products.find((p) => p.id === activeId) ||
-    products[0] ||
-    INITIAL_PRODUCTS[0];
-
-  const selectProd = (p: StoreProduct) => {
-    setActiveId(p.id);
-    setSelectedSize(p.sizes?.[0] || '');
-    setSelectedColor(p.colors?.[0] || '');
+  const openProductPage = (prodId: string) => {
     setVisitorStats((prev) => ({ ...prev, productViews: prev.productViews + 1 }));
-  };
-
-  const handleAbandonedCapture = (abandoned: AbandonedOrderRecord) => {
-    setAbandonedOrders((prev) => {
-      const withoutCurrent = prev.filter((item) => item.id !== abandoned.id);
-      return [abandoned, ...withoutCurrent].slice(0, 60);
-    });
-  };
-
-  const handleOrderCreated = (ord: OrderRecord) => {
-    setOrders((prev) => [ord, ...prev]);
-    const ordPhone = normalizePhone(ord.customerPhone);
-    if (ordPhone) {
-      setAbandonedOrders((prev) => prev.filter((item) => normalizePhone(item.customerPhone) !== ordPhone));
-    }
+    window.open(`/product/${encodeURIComponent(prodId)}`, '_blank', 'noopener,noreferrer');
   };
 
   const handleConvertAbandonedToOrder = (ab: AbandonedOrderRecord) => {
@@ -1740,19 +1084,8 @@ export default function HomePage() {
     setVisitorStats(INITIAL_VISITOR_STATS);
     setShippingRates(WILAYAS_58.map((w) => ({ code: w.code, home: w.home, desk: w.desk })));
     setConfig(INITIAL_CONFIG);
-    setActiveId(INITIAL_PRODUCTS[0].id);
     localStorage.removeItem(STORAGE_KEY);
   };
-
-  const scrollToCheckout = () => {
-    const el = document.getElementById('checkout-form-anchor');
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-
-  const discountPercent =
-    currentProduct.oldPriceDzd && currentProduct.oldPriceDzd > currentProduct.priceDzd
-      ? Math.round(((currentProduct.oldPriceDzd - currentProduct.priceDzd) / currentProduct.oldPriceDzd) * 100)
-      : 0;
 
   return (
     <div
@@ -1764,30 +1097,6 @@ export default function HomePage() {
         fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, "Noto Kufi Arabic", sans-serif',
       }}
     >
-      <style>{`
-        .mobile-sticky-cta { display: none; }
-        @media (max-width: 768px) {
-          .mobile-sticky-cta {
-            display: flex;
-            position: fixed;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            z-index: 40;
-            background: rgba(255, 255, 255, 0.96);
-            backdrop-filter: blur(10px);
-            border-top: 1px solid #e2e8f0;
-            padding: 10px 16px;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            box-shadow: 0 -8px 24px rgba(15, 23, 42, 0.1);
-          }
-          .page-main-wrap { padding-bottom: 84px !important; }
-        }
-      `}</style>
-
-      {/* شريط علوي عصري */}
       <header
         style={{
           position: 'sticky',
@@ -1822,7 +1131,6 @@ export default function HomePage() {
                 placeItems: 'center',
                 fontWeight: 800,
                 fontSize: 18,
-                boxShadow: '0 6px 16px rgba(15,23,42,0.14)',
               }}
             >
               {config.storeNameAr.trim().charAt(0) || 'م'}
@@ -1837,46 +1145,26 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            {!showAdmin && (
-              <button
-                type="button"
-                onClick={scrollToCheckout}
-                style={{
-                  padding: '8px 14px',
-                  borderRadius: 11,
-                  border: 'none',
-                  background: config.accentColor,
-                  color: '#ffffff',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                }}
-              >
-                اطلب الآن
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowAdmin((v) => !v)}
-              style={{
-                padding: '8px 14px',
-                borderRadius: 11,
-                border: '1px solid #cbd5e1',
-                background: showAdmin ? config.primaryColor : '#ffffff',
-                color: showAdmin ? '#ffffff' : '#0f172a',
-                fontWeight: 700,
-                fontSize: 13,
-                cursor: 'pointer',
-              }}
-            >
-              {showAdmin ? 'العودة إلى المتجر' : 'لوحة الإدارة'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setShowAdmin((v) => !v)}
+            style={{
+              padding: '8px 14px',
+              borderRadius: 11,
+              border: '1px solid #cbd5e1',
+              background: showAdmin ? config.primaryColor : '#ffffff',
+              color: showAdmin ? '#ffffff' : '#0f172a',
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: 'pointer',
+            }}
+          >
+            {showAdmin ? 'العودة إلى المتجر' : 'لوحة الإدارة'}
+          </button>
         </div>
       </header>
 
-      <main className="page-main-wrap" style={{ maxWidth: 1240, margin: '0 auto', padding: '24px 20px 56px', display: 'grid', gap: 24 }}>
+      <main style={{ maxWidth: 1240, margin: '0 auto', padding: '24px 20px 56px', display: 'grid', gap: 22 }}>
         {showAdmin ? (
           <ProAdminSection
             products={products}
@@ -1886,10 +1174,9 @@ export default function HomePage() {
             visitorStats={visitorStats}
             shippingRates={shippingRates}
             config={config}
-            onSaveProduct={(item, isEdit) => {
-              setProducts((prev) => (isEdit ? prev.map((p) => (p.id === item.id ? item : p)) : [item, ...prev]));
-              setActiveId(item.id);
-            }}
+            onSaveProduct={(item, isEdit) =>
+              setProducts((prev) => (isEdit ? prev.map((p) => (p.id === item.id ? item : p)) : [item, ...prev]))
+            }
             onDeleteProduct={(id) =>
               setProducts((prev) => {
                 const next = prev.filter((p) => p.id !== id);
@@ -1911,104 +1198,38 @@ export default function HomePage() {
           />
         ) : (
           <>
-            {/* واجهة دخول جذابة ومصممة للمشتري */}
             <section
               style={{
                 background: `linear-gradient(125deg, ${config.primaryColor} 0%, #1e293b 58%, ${config.accentColor} 140%)`,
                 color: '#ffffff',
                 borderRadius: 26,
-                padding: 'clamp(22px, 4vw, 36px) clamp(20px, 4vw, 34px)',
+                padding: 'clamp(22px, 4vw, 34px)',
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                gap: 24,
-                alignItems: 'center',
+                gap: 12,
                 boxShadow: '0 18px 40px rgba(15,23,42,0.16)',
               }}
             >
-              <div style={{ display: 'grid', gap: 12 }}>
-                <span
-                  style={{
-                    width: 'fit-content',
-                    background: 'rgba(255,255,255,0.14)',
-                    border: '1px solid rgba(255,255,255,0.22)',
-                    padding: '5px 13px',
-                    borderRadius: 999,
-                    fontSize: 12,
-                    fontWeight: 700,
-                  }}
-                >
-                  تسوق مباشر • الدفع عند الاستلام
-                </span>
-                <h1 style={{ fontSize: 'clamp(24px, 3.2vw, 36px)', fontWeight: 800, lineHeight: 1.28 }}>
-                  {config.heroTitle}
-                </h1>
-                <p style={{ color: '#e2e8f0', fontSize: 14.5, lineHeight: 1.7, maxWidth: 620 }}>
-                  {config.heroSubtitle}
-                </p>
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
-                  <button
-                    type="button"
-                    onClick={scrollToCheckout}
-                    style={{
-                      padding: '11px 20px',
-                      borderRadius: 13,
-                      border: 'none',
-                      background: '#ffffff',
-                      color: config.primaryColor,
-                      fontWeight: 800,
-                      fontSize: 14,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    اطلب منتجك الآن
-                  </button>
-                  <span style={{ background: 'rgba(15,23,42,0.35)', padding: '10px 14px', borderRadius: 13, fontSize: 12.5, fontWeight: 700 }}>
-                    توصيل إلى 58 ولاية وبلدياتها
-                  </span>
-                  <span style={{ background: 'rgba(15,23,42,0.35)', padding: '10px 14px', borderRadius: 13, fontSize: 12.5, fontWeight: 700 }}>
-                    معاينة قبل الدفع
-                  </span>
-                </div>
-              </div>
-
-              <div
+              <span
                 style={{
-                  background: 'rgba(255,255,255,0.09)',
-                  border: '1px solid rgba(255,255,255,0.16)',
-                  borderRadius: 22,
-                  padding: 16,
-                  display: 'grid',
-                  gap: 12,
+                  width: 'fit-content',
+                  background: 'rgba(255,255,255,0.14)',
+                  border: '1px solid rgba(255,255,255,0.22)',
+                  padding: '5px 13px',
+                  borderRadius: 999,
+                  fontSize: 12,
+                  fontWeight: 700,
                 }}
               >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12.5, color: '#e2e8f0' }}>
-                  <span>المنتج المختار حالياً</span>
-                  <span style={{ fontWeight: 800, color: '#7dd3fc' }}>{currentProduct.catAr}</span>
-                </div>
-                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                  <img
-                    src={currentProduct.images?.[0] || FALLBACK_PRODUCT_IMAGE}
-                    alt={currentProduct.nameAr}
-                    style={{
-                      width: 82,
-                      height: 82,
-                      borderRadius: 16,
-                      objectFit: 'cover',
-                      background: '#ffffff',
-                      flexShrink: 0,
-                    }}
-                  />
-                  <div style={{ display: 'grid', gap: 4 }}>
-                    <div style={{ fontWeight: 800, fontSize: 16 }}>{currentProduct.nameAr}</div>
-                    <div style={{ fontSize: 18, fontWeight: 800, color: '#7dd3fc' }}>
-                      {currentProduct.priceDzd.toLocaleString('en-US')} د.ج
-                    </div>
-                  </div>
-                </div>
-              </div>
+                انقر على أي منتج لفتح صفحته ورابطه الخاص
+              </span>
+              <h1 style={{ fontSize: 'clamp(24px, 3.2vw, 35px)', fontWeight: 800, lineHeight: 1.28 }}>
+                {config.heroTitle}
+              </h1>
+              <p style={{ color: '#e2e8f0', fontSize: 14.5, lineHeight: 1.7, maxWidth: 680 }}>
+                {config.heroSubtitle}
+              </p>
             </section>
 
-            {/* شريط البحث والتصفية السريعة */}
             <section
               style={{
                 background: '#ffffff',
@@ -2064,24 +1285,20 @@ export default function HomePage() {
               </div>
             </section>
 
-            {/* شبكة اختيار المنتجات السريعة */}
-            <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 16 }}>
+            <section style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(245px, 1fr))', gap: 18 }}>
               {filteredProducts.map((item) => {
-                const isSelected = item.id === currentProduct.id;
                 const thumb = item.images?.[0] || FALLBACK_PRODUCT_IMAGE;
                 return (
-                  <button
+                  <div
                     key={item.id}
-                    type="button"
-                    onClick={() => selectProd(item)}
+                    onClick={() => openProductPage(item.id)}
                     style={{
-                      textAlign: 'start',
+                      cursor: 'pointer',
                       padding: 14,
                       borderRadius: 20,
-                      cursor: 'pointer',
                       background: '#ffffff',
-                      border: isSelected ? `2px solid ${config.accentColor}` : '1px solid #e2e8f0',
-                      boxShadow: isSelected ? '0 12px 26px rgba(2,132,199,0.15)' : '0 6px 18px rgba(15,23,42,0.05)',
+                      border: '1px solid #e2e8f0',
+                      boxShadow: '0 6px 18px rgba(15,23,42,0.05)',
                       display: 'grid',
                       gap: 10,
                     }}
@@ -2119,10 +1336,10 @@ export default function HomePage() {
                       />
                     </div>
                     <div style={{ fontSize: 11.5, color: config.accentColor, fontWeight: 800 }}>{item.catAr}</div>
-                    <div style={{ fontSize: 15, fontWeight: 800, color: '#0f172a' }}>{item.nameAr}</div>
+                    <div style={{ fontSize: 15.5, fontWeight: 800, color: '#0f172a' }}>{item.nameAr}</div>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                        <span style={{ fontSize: 15.5, fontWeight: 800, color: config.primaryColor }}>
+                        <span style={{ fontSize: 16, fontWeight: 800, color: config.primaryColor }}>
                           {item.priceDzd.toLocaleString('en-US')} د.ج
                         </span>
                         {item.oldPriceDzd && item.oldPriceDzd > item.priceDzd && (
@@ -2131,134 +1348,25 @@ export default function HomePage() {
                           </span>
                         )}
                       </div>
-                      <span style={{ fontSize: 12, fontWeight: 800, color: config.accentColor }}>
-                        {isSelected ? 'محدد ✓' : 'اختيار'}
-                      </span>
+                      <a
+                        href={`/product/${encodeURIComponent(item.id)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 800,
+                          color: config.accentColor,
+                          textDecoration: 'none',
+                        }}
+                      >
+                        فتح صفحة المنتج ↗
+                      </a>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </section>
-
-            {/* صفحة/قسم المنتج المتكامل للهاتف والكمبيوتر */}
-            <section
-              style={{
-                background: '#ffffff',
-                border: '1px solid #e2e8f0',
-                borderRadius: 26,
-                padding: 'clamp(18px, 3vw, 30px)',
-                boxShadow: '0 14px 36px rgba(15,23,42,0.07)',
-              }}
-            >
-              <div
-                style={{
-                  marginBottom: 22,
-                  borderBottom: '1px solid #f1f5f9',
-                  paddingBottom: 16,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'flex-start',
-                  gap: 16,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ maxWidth: 680 }}>
-                  <div style={{ fontSize: 12.5, color: config.accentColor, fontWeight: 800, marginBottom: 4 }}>
-                    {currentProduct.catAr}
-                  </div>
-                  <h2 style={{ fontSize: 'clamp(21px, 2.7vw, 29px)', fontWeight: 800, marginBottom: 8 }}>
-                    {currentProduct.nameAr}
-                  </h2>
-                  <p style={{ color: '#475569', fontSize: 14.5, lineHeight: 1.7 }}>{currentProduct.descAr}</p>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 24, fontWeight: 800, color: config.primaryColor }}>
-                    {currentProduct.priceDzd.toLocaleString('en-US')} د.ج
-                  </span>
-                  {currentProduct.oldPriceDzd && currentProduct.oldPriceDzd > currentProduct.priceDzd && (
-                    <span style={{ fontSize: 14, color: '#94a3b8', textDecoration: 'line-through' }}>
-                      {currentProduct.oldPriceDzd.toLocaleString('en-US')} د.ج
-                    </span>
-                  )}
-                  {discountPercent > 0 && (
-                    <span
-                      style={{
-                        background: '#fef2f2',
-                        color: '#dc2626',
-                        border: '1px solid #fecaca',
-                        padding: '4px 10px',
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: 800,
-                      }}
-                    >
-                      خصم {discountPercent}%
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))',
-                  gap: 28,
-                  alignItems: 'start',
-                }}
-              >
-                <ProductShowcase
-                  product={currentProduct}
-                  selectedSize={selectedSize}
-                  selectedColor={selectedColor}
-                  onSelectSize={setSelectedSize}
-                  onSelectColor={setSelectedColor}
-                  accentColor={config.accentColor}
-                />
-
-                <CheckoutPanel
-                  key={currentProduct.id}
-                  product={currentProduct}
-                  selectedSize={selectedSize}
-                  selectedColor={selectedColor}
-                  shippingRates={shippingRates}
-                  config={config}
-                  blockedList={blockedList}
-                  visitorSource={visitorSource}
-                  onOrderCreated={handleOrderCreated}
-                  onAbandonedCapture={handleAbandonedCapture}
-                  onBlockedAttempt={() =>
-                    setVisitorStats((prev) => ({ ...prev, blockedAttempts: prev.blockedAttempts + 1 }))
-                  }
-                />
-              </div>
-            </section>
-
-            {/* شريط طلب ثابت للهاتف */}
-            <div className="mobile-sticky-cta">
-              <div>
-                <div style={{ fontSize: 12, color: '#64748b', fontWeight: 600 }}>{currentProduct.nameAr}</div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: config.primaryColor }}>
-                  {currentProduct.priceDzd.toLocaleString('en-US')} د.ج
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={scrollToCheckout}
-                style={{
-                  padding: '10px 18px',
-                  borderRadius: 12,
-                  border: 'none',
-                  background: config.accentColor,
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: 13.5,
-                  cursor: 'pointer',
-                }}
-              >
-                اطلب الآن
-              </button>
-            </div>
           </>
         )}
       </main>
